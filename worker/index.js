@@ -1,6 +1,6 @@
 // PaidOnChain hosted API + docs site (Cloudflare Worker). Billing runs on PaidOnChain itself.
 import { verifyPayment, paymentURI, PaidOnChainError, CHAINS } from "../src/index.js";
-import { renderDocsPage, renderHome, DOCS } from "./site.js";
+import { renderDocsPage, renderDocsIndex, renderHome, DOCS } from "./site.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
 export const FREE_PER_MONTH = 100;
@@ -52,12 +52,13 @@ export default {
 
     // ---- site ----
     if (req.method === "GET" && path === "/") return html(renderHome({ TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC }));
+    if (req.method === "GET" && (path === "/docs" || path === "/docs/")) return html(renderDocsIndex());
     if (req.method === "GET" && path.startsWith("/docs/")) {
       const page = renderDocsPage(path.slice(6).replace(/\/$/, ""));
       return page ? html(page) : html(renderDocsPage("404") || "Not found", 404);
     }
     if (req.method === "GET" && path === "/sitemap.xml") {
-      const u = [url.origin + "/", ...DOCS.map(d => `${url.origin}/docs/${d.slug}`)];
+      const u = [url.origin + "/", url.origin + "/docs", ...DOCS.map(d => `${url.origin}/docs/${d.slug}`)];
       return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u.map(x => `<url><loc>${x}</loc></url>`).join("")}</urlset>`, { headers: { "content-type": "application/xml" } });
     }
     if (req.method === "GET" && path === "/" + INDEXNOW_KEY + ".txt") return new Response(INDEXNOW_KEY, { headers: { "content-type": "text/plain" } });

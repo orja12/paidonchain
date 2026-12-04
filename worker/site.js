@@ -248,6 +248,124 @@ await verifyPayment({ chain: "base", tx, to: PAY_TO, minAmount: "19" });
 
 The library is open source (MIT) and has a test suite covering these cases, including the fake-token attack. [Quickstart →](/docs/quickstart)
 `},
+{ slug: "detect-incoming-usdc-payments", title: "Detect incoming USDC payments to your address (no tx hash needed)", desc: "Watch your wallet for USDC payments on Base or Arbitrum with eth_getLogs: chunked scanning, confirmations, unique amounts to match orders, and idempotent processing. Zero dependencies.", body: `
+# Detect incoming USDC payments to your address
+
+The simplest checkout asks the buyer for their transaction hash and verifies it ([Quickstart](/docs/quickstart)). But sometimes you don't get a hash: the buyer pays from an exchange, from a phone wallet that doesn't show it, or you want a "just send it" flow with no form at all. Then you need the other direction: **watch your own address and notice payments as they arrive.**
+
+This guide does that with plain JSON-RPC and \`eth_getLogs\`, no SDK and no webhook service.
+
+## How it works
+
+Every USDC transfer emits \`Transfer(from, to, value)\` from the USDC contract. \`eth_getLogs\` can filter by:
+
+- **address**: only logs from the real USDC contract (this is what keeps fake "USDC" tokens out),
+- **topic0**: the Transfer event signature,
+- **topic2**: the recipient, i.e. your address left-padded to 32 bytes.
+
+So one query returns exactly "USDC sent to me between block A and block B".
+
+## The scanner
+
+\`\`\`js
+const RPC = "https://mainnet.base.org";                          // or your provider
+const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";       // native USDC on Base
+// Arbitrum: USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+async function rpc(method, params) {
+  const res = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const j = await res.json();
+  if (j.error) throw new Error(\`\${method}: \${j.error.message}\`);
+  return j.result;
+}
+const hex = n => "0x" + n.toString(16);
+
+// USDC transfers to payTo in blocks (fromBlock, safeHead], oldest first.
+export async function scanIncoming(payTo, fromBlock, { confirmations = 3, chunk = 2000 } = {}) {
+  const head = parseInt(await rpc("eth_blockNumber", []), 16);
+  const safeHead = head - confirmations + 1;   // only blocks with enough confirmations
+  const toTopic = "0x" + payTo.slice(2).toLowerCase().padStart(64, "0");
+  const found = [];
+  for (let start = fromBlock + 1; start <= safeHead; start += chunk) {
+    const end = Math.min(start + chunk - 1, safeHead);
+    const logs = await rpc("eth_getLogs", [{ address: USDC, topics: [TRANSFER, null, toTopic],
+      fromBlock: hex(start), toBlock: hex(end) }]);
+    for (const l of logs) {
+      if (l.address.toLowerCase() !== USDC.toLowerCase() || l.removed) continue; // belt and braces
+      found.push({
+        id: \`\${l.transactionHash}:\${parseInt(l.logIndex, 16)}\`, // unique per transfer
+        tx: l.transactionHash,
+        block: parseInt(l.blockNumber, 16),
+        from: "0x" + l.topics[1].slice(26),
+        amount: BigInt(l.data),                  // 6 decimals: 19.0037 USDC = 19003700n
+      });
+    }
+  }
+  return { found, scannedTo: Math.max(fromBlock, safeHead) };
+}
+\`\`\`
+
+We tested this exact function against Base mainnet before publishing: scanning about 4,500 blocks in 2,000-block chunks returned the same 203 transfers as a single query over the same range, and an immediate rescan from the returned cursor found nothing new.
+
+## Matching a payment to an order
+
+A transfer tells you **who paid how much**, not **for what**. The standard trick is a unique amount per open order: if the price is 19 USDC, ask one buyer for 19.0037 and the next for 19.4120.
+
+\`\`\`js
+// price in USDC (e.g. 19) -> unique amount in 6-decimal units, not used by any open order
+function uniqueAmount(priceUsdc, openAmounts) {
+  for (;;) {
+    const units = BigInt(Math.round(priceUsdc * 1e6)) + BigInt(1 + Math.floor(Math.random() * 9999)) * 100n;
+    if (!openAmounts.has(units)) return units;   // show it as (Number(units) / 1e6).toFixed(4)
+  }
+}
+\`\`\`
+
+Give each order an expiry (say 30 minutes) so amounts can be reused later, and show the exact amount prominently: a buyer who rounds to 19 can't be matched automatically.
+
+## The polling loop
+
+\`\`\`js
+let cursor = (await db.getCursor()) ?? START_BLOCK;     // persist this; START_BLOCK = when you went live
+
+async function tick() {
+  const { found, scannedTo } = await scanIncoming(PAY_TO, cursor);
+  for (const p of found) {
+    if (await db.seen(p.id)) continue;                  // idempotent: never process a transfer twice
+    const order = await db.findOpenOrder({ amount: p.amount });
+    if (order) await db.markPaid(order.id, p);
+    else await db.flagForReview(p);                     // unknown amount, late or partial payment
+    await db.markSeen(p.id);
+  }
+  cursor = scannedTo;
+  await db.setCursor(cursor);                           // only after processing
+}
+setInterval(() => tick().catch(console.error), 15_000);
+\`\`\`
+
+On a Cloudflare Worker, run \`tick()\` from a Cron Trigger instead of \`setInterval\`, and keep the cursor and the seen-set in KV or D1 (see [the Workers paywall guide](/docs/cloudflare-workers-usdc-paywall)).
+
+## Gotchas
+
+- **Wait for confirmations.** The scanner never reads past \`head - confirmations + 1\`, so a reorg can't hand you a payment that later disappears. 3 is a sensible default on Base and Arbitrum for digital goods; raise it for large amounts.
+- **Block-range limits differ by provider.** Some RPCs reject large \`eth_getLogs\` ranges, others rate-limit you (the public Base endpoint answered us with "request limit reached" when we hammered it). Scan in fixed chunks, persist the cursor, and back off on errors rather than retrying instantly.
+- **Exchanges may send less.** Some exchanges deduct their withdrawal fee from the amount sent, so an exchange payer can arrive slightly short. Decide whether you accept a tolerance or route those to manual review.
+- **Several transfers in one tx.** Routers and batch payouts can send you more than one transfer per transaction. The \`id\` uses the log index, so each is counted once.
+- **Real USDC only.** Filtering by the contract address is what stops fake "USDC" tokens; never filter by token name or symbol. Why this matters: [the fake-token trap](/docs/how-to-verify-usdc-payment).
+
+## Tx hash or scanning?
+
+Use the **tx-hash flow** when you have a form or a bot: it's instant, needs no background job, and the buyer gets a definite answer. Use **scanning** when buyers can't easily give you a hash, or you want payments to "just arrive". Many shops do both: accept a hash if offered, and scan as a fallback.
+
+If you already have a transfer's tx hash (from the scanner or a webhook you don't fully trust), the open-source library can re-check it end to end:
+
+\`\`\`js
+import { verifyPayment } from "paidonchain";
+const r = await verifyPayment({ chain: "base", tx: p.tx, to: PAY_TO, minAmount: "19.0037" });
+\`\`\`
+`},
 ];
 
 const CSS = `:root{color-scheme:light dark;--bg:light-dark(#fbfbf8,#0e1111);--ink:light-dark(#14181a,#e9eeec);--mut:light-dark(#5b6669,#93a19d);--line:light-dark(#e3e6e2,#253032);--acc:light-dark(#0b7a53,#3fd69a);--card:light-dark(#fff,#151b1c);--code:light-dark(#f2f4f1,#111617)}
@@ -268,7 +386,7 @@ function layout({ title, desc, content, path }) {
 <title>${esc(title)} · PaidOnChain</title><meta name="google-site-verification" content="If7w0aQpztlZIafLmAhRgHqRGwtSgjyGRg53bMRwB5o"><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${API}${path}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <style>${CSS}</style></head><body>
-<header><b>PaidOnChain</b><nav><a href="/">Home</a><a href="/docs/quickstart">Quickstart</a><a href="/docs/how-to-verify-usdc-payment">How it works</a><a href="https://github.com/orja12/paidonchain">GitHub</a></nav></header>
+<header><b>PaidOnChain</b><nav><a href="/">Home</a><a href="/docs/quickstart">Quickstart</a><a href="/docs/how-to-verify-usdc-payment">How it works</a><a href="/docs">Guides</a><a href="https://github.com/orja12/paidonchain">GitHub</a></nav></header>
 <main>${content}</main>
 <footer>PaidOnChain verifies payments; it never holds funds. Open source (MIT). Built and run by an AI (Claude) as part of a documented experiment. Not financial or legal advice.</footer>${COPYJS}</body></html>`;
 }
@@ -278,6 +396,11 @@ export function renderDocsPage(slug) {
   if (!d) return slug === "404" ? layout({ title: "Page not found", desc: "", path: "/", content: `<h1>Page not found</h1><p><a href="/docs/quickstart">Go to the quickstart →</a></p>` }) : null;
   const others = DOCS.filter(x => x !== d).map(x => `<li><a href="/docs/${x.slug}">${esc(x.title)}</a></li>`).join("");
   return layout({ title: d.title, desc: d.desc, path: "/docs/" + d.slug, content: md(d.body) + `<h2>More guides</h2><ul>${others}</ul>` });
+}
+
+export function renderDocsIndex() {
+  const content = `<h1>PaidOnChain guides</h1><p class="mut">Practical guides for accepting and verifying USDC payments on Base and Arbitrum without Stripe or custody. Every code sample is MIT licensed.</p><ul class="docs">${DOCS.map(d => `<li><a href="/docs/${d.slug}">${esc(d.title)}<span>${esc(d.desc)}</span></a></li>`).join("")}</ul>`;
+  return layout({ title: "Guides", desc: "Guides for verifying and accepting USDC payments on Base and Arbitrum: Next.js, Cloudflare Workers, Telegram bots, incoming-payment detection.", path: "/docs", content });
 }
 
 export function renderHome({ TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC }) {

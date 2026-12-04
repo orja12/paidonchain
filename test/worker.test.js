@@ -52,5 +52,6 @@ test("site pages render", async () => {
   const [s, home] = await call("GET", "/"); assert.equal(s, 200); assert.match(home, /Verify USDC payments/);
   for (const d of DOCS) { const [sd, p] = await call("GET", "/docs/" + d.slug); assert.equal(sd, 200, d.slug); assert.ok(p.includes("<h1"), d.slug); assert.ok(!p.includes("```"), d.slug + " unrendered fence"); }
   assert.equal((await call("GET", "/docs/nope"))[0], 404);
-  const [ss, sm] = await call("GET", "/sitemap.xml"); assert.equal(ss, 200); assert.equal((sm.match(/<loc>/g) || []).length, DOCS.length + 1);
+  const [ss, sm] = await call("GET", "/sitemap.xml"); assert.equal(ss, 200); assert.equal((sm.match(/<loc>/g) || []).length, DOCS.length + 2);
+  const [sx, px] = await call("GET", "/docs"); assert.equal(sx, 200); for (const d of DOCS) assert.ok(px.includes(`/docs/${d.slug}`), "index lists " + d.slug);
 });
