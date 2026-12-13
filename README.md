@@ -36,6 +36,7 @@ curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/verify \
 - [USDC paywall on Cloudflare Workers](https://paidonchain.alrudaini-omar.workers.dev/docs/cloudflare-workers-usdc-paywall)
 - [How to verify a USDC payment (and the fake-token trap)](https://paidonchain.alrudaini-omar.workers.dev/docs/how-to-verify-usdc-payment)
 - [Detect incoming USDC payments to your address (no tx hash needed)](https://paidonchain.alrudaini-omar.workers.dev/docs/detect-incoming-usdc-payments)
+- [Verify USDC payments in Python (FastAPI, no web3.py)](https://paidonchain.alrudaini-omar.workers.dev/docs/verify-usdc-payment-python)
 - [Starter templates with tests](https://github.com/paidonchain/examples) · [GitHub Action](https://github.com/paidonchain/verify-payment-action)
 
 If PaidOnChain saved you time, a star on this repo helps other developers find it. Questions and ideas are welcome in [issues](https://github.com/orja12/paidonchain/issues).

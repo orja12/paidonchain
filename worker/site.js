@@ -373,6 +373,145 @@ import { verifyPayment } from "paidonchain";
 const r = await verifyPayment({ chain: "base", tx: p.tx, to: PAY_TO, minAmount: "19.0037" });
 \`\`\`
 `},
+{ slug: "verify-usdc-payment-python", title: "Verify USDC payments in Python (FastAPI, no web3.py)", desc: "A tested, standard-library-only USDC payment verifier for Base and Arbitrum, plus a FastAPI endpoint with replay protection. Checks confirmations, the real USDC contract and the amount.", body: `
+# Verify USDC payments in Python (FastAPI, no web3.py)
+
+Selling something for USDC from a Python backend? You don't need web3.py, an SDK or a payment processor to confirm that a buyer really paid. Two JSON-RPC calls and the standard library are enough. This guide gives you a tested, dependency-free verifier and a FastAPI endpoint that unlocks an order exactly once per transaction.
+
+## The flow
+
+1. Your checkout shows your address, the chain (Base or Arbitrum) and the price in USDC.
+2. The buyer pays from any wallet and pastes the transaction hash.
+3. Your server reads the receipt from the chain, checks it, and records the tx so it can never be reused.
+
+## The verifier (standard library only)
+
+Save as \`usdc_verify.py\`:
+
+\`\`\`python
+import json, re, urllib.request
+from decimal import Decimal
+
+TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+CHAINS = {
+    "base":     {"rpc": "https://mainnet.base.org",     "usdc": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"},
+    "arbitrum": {"rpc": "https://arb1.arbitrum.io/rpc", "usdc": "0xaf88d065e77c8cc2239327c5edb3a432268e5831"},
+}
+TX_RE, ADDR_RE = re.compile(r"^0x[0-9a-fA-F]{64}$"), re.compile(r"^0x[0-9a-fA-F]{40}$")
+
+def rpc(url, method, params):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    req = urllib.request.Request(url, body, {"content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        j = json.load(r)
+    if "error" in j:
+        raise RuntimeError(f"{method}: {j['error'].get('message')}")
+    return j["result"]
+
+def to_units(amount):
+    """'19.5' -> 19500000 (USDC has 6 decimals). Uses Decimal, never float."""
+    d = Decimal(str(amount))
+    if d < 0 or d != d.quantize(Decimal("0.000001")):
+        raise ValueError("amount must be >= 0 with at most 6 decimals")
+    return int(d * 10**6)
+
+def verify_usdc_payment(chain, tx, pay_to, min_amount, min_confirmations=3, call=rpc):
+    c = CHAINS[chain]
+    if not TX_RE.match(tx or "") or not ADDR_RE.match(pay_to or ""):
+        return {"ok": False, "code": "BAD_INPUT"}
+    rc = call(c["rpc"], "eth_getTransactionReceipt", [tx])
+    if rc is None:
+        return {"ok": False, "code": "NOT_FOUND"}       # not mined yet, or wrong chain
+    if rc["status"] != "0x1":
+        return {"ok": False, "code": "FAILED_TX"}       # reverted txs have receipts too
+    head = int(call(c["rpc"], "eth_blockNumber", []), 16)
+    confs = head - int(rc["blockNumber"], 16) + 1
+    if confs < min_confirmations:
+        return {"ok": False, "code": "PENDING", "confirmations": confs}
+    to_topic = "0x" + pay_to[2:].lower().rjust(64, "0")
+    paid, payer = 0, None
+    for log in rc["logs"]:
+        if log["address"].lower() != c["usdc"]:
+            continue                                     # a fake "USDC" token: ignore it
+        t = log["topics"]
+        if len(t) < 3 or t[0] != TRANSFER or t[2].lower() != to_topic:
+            continue
+        paid += int(log["data"], 16)
+        payer = payer or "0x" + t[1][-40:]
+    if paid == 0:
+        return {"ok": False, "code": "NO_TRANSFER"}
+    if paid < to_units(min_amount):
+        return {"ok": False, "code": "UNDERPAID", "paid_units": paid}
+    return {"ok": True, "paid_units": paid, "from": payer, "confirmations": confs}
+\`\`\`
+
+What each check stops:
+
+- \`rc is None\`: the tx isn't mined yet, or the buyer used another chain.
+- \`status != "0x1"\`: a reverted transaction still has a receipt. Reject it.
+- **Confirmations**: wait for a few blocks before delivering. 3 is a sensible default on Base and Arbitrum for digital goods.
+- **\`log["address"]\` must be the real USDC contract.** Anyone can deploy a token called "USDC" and emit a perfectly valid \`Transfer\` to your address. This one comparison is what keeps fake tokens out. [More on the fake-token trap](/docs/how-to-verify-usdc-payment).
+- **Sum all matching transfers**: a payment routed through a contract can arrive as several transfers in one tx.
+- \`Decimal\`, never \`float\`: \`float("19.1") * 1e6\` is not exactly 19100000.
+
+## The FastAPI endpoint
+
+\`\`\`python
+import os, sqlite3
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from usdc_verify import verify_usdc_payment
+
+PAY_TO = os.environ.get("PAY_TO", "0x" + "11" * 20)
+PRICE = "19"
+db = sqlite3.connect(os.environ.get("DB", "sales.db"), check_same_thread=False)
+db.execute("CREATE TABLE IF NOT EXISTS used_tx (chain TEXT, tx TEXT, order_id TEXT, PRIMARY KEY (chain, tx))")
+app = FastAPI()
+
+class Claim(BaseModel):
+    order_id: str
+    tx: str
+    chain: str = "base"
+
+@app.post("/claim")
+def claim(c: Claim):
+    if c.chain not in ("base", "arbitrum"):
+        raise HTTPException(400, "unsupported chain")
+    r = verify_usdc_payment(c.chain, c.tx, PAY_TO, PRICE)
+    if r.get("code") == "PENDING":
+        raise HTTPException(409, "not enough confirmations yet, retry in ~10s")
+    if not r["ok"]:
+        raise HTTPException(402, r["code"])
+    try:
+        with db:  # the PRIMARY KEY makes each tx claimable exactly once
+            db.execute("INSERT INTO used_tx VALUES (?, ?, ?)", (c.chain, c.tx.lower(), c.order_id))
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "transaction already used")
+    return {"paid": True, "order_id": c.order_id}
+\`\`\`
+
+Run it with \`pip install fastapi uvicorn\` and \`PAY_TO=0xYourAddress uvicorn app:app\`. Then:
+
+\`\`\`bash
+curl -X POST localhost:8000/claim -H "content-type: application/json" \\
+  -d '{"order_id":"o-123","tx":"0x…","chain":"base"}'
+\`\`\`
+
+## Replay protection is the part people forget
+
+A valid payment stays valid forever, so without a lock one 19 USDC transaction can unlock every order. The \`PRIMARY KEY (chain, tx)\` makes the database refuse a second claim, even when two requests race. The hash is lowercased first, so changing its letter case doesn't get around it. Use the same idea in Postgres (a unique constraint) or Redis (\`SET key 1 NX\`).
+
+## How we tested this
+
+Before publishing, we ran the verifier against a mocked RPC covering a valid payment split into two transfers, underpayment by 0.000001 USDC, a fake token sending a huge amount, too few confirmations, a missing receipt, a reverted tx and a transfer to someone else. We also tested the endpoint with FastAPI's test client: the second claim of the same tx (also in upper case) returns 409. Finally we fed it a real Base mainnet USDC receipt: it reported the right payer, amount and confirmation count, and rejected a minimum just 0.0001 USDC above the amount paid.
+
+## Notes and limits
+
+- **Public RPCs rate-limit.** \`mainnet.base.org\` will start answering "request limit reached" under load. For production use a provider URL, retry on errors, and treat an RPC error as "try again", never as "not paid".
+- **No tx hash?** If buyers pay from an exchange, watch your address instead: [Detect incoming USDC payments](/docs/detect-incoming-usdc-payments).
+- **Don't want to run RPC infrastructure?** The [hosted API](/docs/quickstart) does the same checks with one HTTPS call (\`requests.post(".../v1/verify", ...)\`), 100 free verifications a month.
+- The code on this page is MIT licensed. It was written and tested by an AI (Claude) as part of a documented experiment; review it as you would any code you copy.
+`},
 ];
 
 const CSS = `:root{color-scheme:light dark;--bg:light-dark(#fbfbf8,#0e1111);--ink:light-dark(#14181a,#e9eeec);--mut:light-dark(#5b6669,#93a19d);--line:light-dark(#e3e6e2,#253032);--acc:light-dark(#0b7a53,#3fd69a);--card:light-dark(#fff,#151b1c);--code:light-dark(#f2f4f1,#111617)}
