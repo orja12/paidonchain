@@ -35,6 +35,10 @@ curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/verify \
 - [Telegram bot USDC payments](https://paidonchain.alrudaini-omar.workers.dev/docs/telegram-bot-usdc-payments)
 - [USDC paywall on Cloudflare Workers](https://paidonchain.alrudaini-omar.workers.dev/docs/cloudflare-workers-usdc-paywall)
 - [How to verify a USDC payment (and the fake-token trap)](https://paidonchain.alrudaini-omar.workers.dev/docs/how-to-verify-usdc-payment)
+- [Detect incoming USDC payments to your address (no tx hash needed)](https://paidonchain.alrudaini-omar.workers.dev/docs/detect-incoming-usdc-payments)
+- [Starter templates with tests](https://github.com/paidonchain/examples) · [GitHub Action](https://github.com/paidonchain/verify-payment-action)
+
+If PaidOnChain saved you time, a star on this repo helps other developers find it. Questions and ideas are welcome in [issues](https://github.com/orja12/paidonchain/issues).
 
 ## Development
 ```bash

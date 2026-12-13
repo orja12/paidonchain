@@ -333,19 +333,26 @@ let cursor = (await db.getCursor()) ?? START_BLOCK;     // persist this; START_B
 async function tick() {
   const { found, scannedTo } = await scanIncoming(PAY_TO, cursor);
   for (const p of found) {
-    if (await db.seen(p.id)) continue;                  // idempotent: never process a transfer twice
-    const order = await db.findOpenOrder({ amount: p.amount });
-    if (order) await db.markPaid(order.id, p);
-    else await db.flagForReview(p);                     // unknown amount, late or partial payment
-    await db.markSeen(p.id);
+    // One database transaction: insert p.id into a table where it is the PRIMARY KEY. If the row
+    // already exists, do nothing. Otherwise mark the open order with this exact amount as paid, or
+    // flag the payment for review if there is none (unknown amount, late or partial payment).
+    await db.claimAndApply(p);
   }
-  cursor = scannedTo;
+  cursor = Math.max(cursor, scannedTo);                 // an RPC node can lag; never go backwards
   await db.setCursor(cursor);                           // only after processing
 }
-setInterval(() => tick().catch(console.error), 15_000);
+
+(async function loop() {                                // the next tick starts after this one ends
+  for (;;) {
+    await tick().catch(console.error);
+    await new Promise(r => setTimeout(r, 15_000));
+  }
+})();
 \`\`\`
 
-On a Cloudflare Worker, run \`tick()\` from a Cron Trigger instead of \`setInterval\`, and keep the cursor and the seen-set in KV or D1 (see [the Workers paywall guide](/docs/cloudflare-workers-usdc-paywall)).
+**Correction (December 2026):** an earlier version of this loop checked \`seen(id)\`, marked the order paid, then saved the id, all on a \`setInterval\`. Two overlapping ticks could process one payment twice. Let a unique key decide instead, in the same transaction that marks the order paid. [Full runnable version with the failure cases](https://dev.to/omar_alrudaini_7a7a615750/5-ways-a-crypto-payment-poller-loses-or-double-counts-money-and-40-lines-that-dont-26jf).
+
+On a Cloudflare Worker, run \`tick()\` from a Cron Trigger instead of the loop, and keep the cursor and the payment ids in D1. Don't use KV for the ids: it is eventually consistent and has no unique keys (see [the Workers paywall guide](/docs/cloudflare-workers-usdc-paywall)).
 
 ## Gotchas
 
