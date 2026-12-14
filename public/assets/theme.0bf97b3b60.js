@@ -1,0 +1,1 @@
+(()=>{(function(){try{var e=localStorage.getItem("poc-theme");(e==="light"||e==="dark")&&document.documentElement.setAttribute("data-theme",e)}catch{}document.documentElement.classList.remove("no-js")})();})();

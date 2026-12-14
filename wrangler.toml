@@ -6,3 +6,8 @@ workers_dev = true
 [[kv_namespaces]]
 binding = "KV"
 id = "afe30fe404a048278d283c34d8695d54"   # shared namespace; all keys prefixed "poc:"
+
+# Website static assets (CSS, JS, fonts, images). Served by Cloudflare before the Worker runs;
+# hashed file names are cached as immutable via public/_headers.
+[assets]
+directory = "./public"

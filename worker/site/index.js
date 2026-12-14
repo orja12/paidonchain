@@ -4,7 +4,8 @@ import { layout, docsShell, FLAT_NAV } from "./layout.js";
 import { GUIDES } from "./content/guides.js";
 import { CORE_DOCS } from "./content/docs.js";
 import { MORE_DOCS } from "./content/docs2.js";
-import { home, docsIndex, pricing, faqPage, ROADMAP, CHANGELOG, PRIVACY, TERMS, LICENSE_PAGE, CONTACT, HOME_CSS } from "./content/pages.js";
+import { home, docsIndex, pricing, faqPage, ROADMAP, CHANGELOG, PRIVACY, TERMS, LICENSE_PAGE, CONTACT } from "./content/pages.js";
+import { THIRD_PARTY } from "./content/third-party.js";
 import { playground } from "./content/playground.js";
 
 // Every markdown docs page, keyed by path.
@@ -20,6 +21,7 @@ const PROSE = { "/roadmap": ["Roadmap", "What's next for PaidOnChain: planned wo
   "/legal/privacy": ["Privacy policy", "What the PaidOnChain website and hosted API store, and what they don't.", PRIVACY],
   "/legal/terms": ["Terms of use", "Terms for the hosted PaidOnChain API: non-custodial, as-is, credits and liability.", TERMS],
   "/legal/license": ["License", "PaidOnChain is open source under the MIT License.", LICENSE_PAGE],
+  "/legal/third-party": ["Third-party notices", "Open-source fonts and libraries used by the PaidOnChain website, with their licenses.", THIRD_PARTY],
   "/contact": ["Contact", "How to reach the PaidOnChain maintainers: GitHub issues and security advisories.", CONTACT] };
 
 export const PAGE_PATHS = ["/", "/playground", "/docs", ...DOC_PAGES.map(d => d.path), "/pricing", "/faq", ...Object.keys(PROSE)];
@@ -43,11 +45,11 @@ export function route(path, ctx) {
   if (path === "/faq") return { status: 200, html: layout({ title: "FAQ", desc: "Common questions about PaidOnChain: custody, tokens, double claims, receipts, confirmations.", path, body: faqPage() }) };
   if (PROSE[path]) {
     const [title, desc, body] = PROSE[path];
-    return { status: 200, html: layout({ title, desc, path, body: `<style>${HOME_CSS}</style><div class="page"><article>${md(body)}</article></div>` }) };
+    return { status: 200, html: layout({ title, desc, path, body: `<div class="page prose"><article>${md(body)}</article></div>` }) };
   }
   return null;
 }
 
 export function notFound(path) {
-  return layout({ title: "Page not found", desc: "This page doesn't exist.", path, noindex: true, body: `<style>${HOME_CSS}</style><div class="page"><h1>Page not found</h1><p class="lead">There's nothing at this address. It may have moved.</p><div class="ctas"><a class="btn primary" href="/docs">Documentation</a><a class="btn" href="/">Home</a></div></div>` });
+  return layout({ title: "Page not found", desc: "This page doesn't exist.", path, noindex: true, body: `<section class="page-head"><div class="wrap"><span class="eyebrow"><span class="pill planned">404</span> Not found</span><h1>Page not found</h1><p class="lead">There's nothing at this address. It may have moved.</p></div></section><div class="page"><div class="ctas"><a class="btn primary" href="/docs">Documentation</a><a class="btn" href="/">Home</a></div></div>` });
 }
