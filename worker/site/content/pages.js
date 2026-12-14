@@ -197,7 +197,6 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Next
 
-- Publish \`paidonchain@0.2.0\` to npm
 - A small Python package with the same checks and receipt verification
 - More recipes: Express, Hono, Django
 
@@ -220,7 +219,7 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
-## v0.2.0 (hosted API: 2026-12-14 · npm: pending)
+## v0.2.0 (2026-12)
 
 Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`poc-2026-12\`.
 

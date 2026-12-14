@@ -18,8 +18,6 @@ const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress",
 // or { ok: false, code: "NOT_FOUND" | "PENDING" | "NOT_FINAL" | "FAILED_TX" | "NO_TRANSFER" | "UNDERPAID", reason }
 ```
 
-> v0.2.0 (signed receipts, `finality`, RPC failover and TypeScript types) is in review and not on npm yet; `npm install` currently gives v0.1.0. See [CHANGELOG](https://paidonchain.alrudaini-omar.workers.dev/changelog).
-
 ## What it checks
 
 - The transaction exists on that chain and did not revert.
