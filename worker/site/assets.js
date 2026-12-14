@@ -3,7 +3,7 @@ export const ASSETS = {
  "fontInter": "/assets/fonts/inter-latin-wght-normal.woff2",
  "css": "/assets/site.eaa5ed1079.css",
  "theme": "/assets/theme.0bf97b3b60.js",
- "app": "/assets/app.5674ef7537.js",
+ "app": "/assets/app.6d087efd05.js",
  "home": "/assets/home.bdfea2f7b4.js",
  "playground": "/assets/playground.43ec292488.js",
  "hero": "/assets/hero.5cf3a62fb5.js",

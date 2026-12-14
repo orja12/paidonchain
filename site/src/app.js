@@ -18,8 +18,11 @@
     b.addEventListener("click", function () {
       var pre = b.closest(".code").querySelector("pre"), t = pre ? pre.innerText : "";
       var done = function (ok) { b.textContent = ok ? "Copied" : "Press Ctrl+C"; b.classList.toggle("done", ok); setTimeout(function () { b.textContent = "Copy"; b.classList.remove("done"); }, 1400); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(false); });
-      else { var r = document.createRange(); r.selectNodeContents(pre); var s = getSelection(); s.removeAllRanges(); s.addRange(r); done(false); }
+      // Fallback for browsers/webviews that deny the async Clipboard API: select the code and use the
+      // synchronous copy command; if that fails too, leave it selected for Ctrl+C.
+      var fallback = function () { var r = document.createRange(); r.selectNodeContents(pre); var s = getSelection(); s.removeAllRanges(); s.addRange(r); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {} if (ok) s.removeAllRanges(); done(ok); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { done(true); }, fallback);
+      else fallback();
     });
   });
 

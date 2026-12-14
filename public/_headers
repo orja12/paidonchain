@@ -2,6 +2,8 @@
   X-Content-Type-Options: nosniff
   Cache-Control: public, max-age=31536000, immutable
 /assets/og.jpg
+  ! Cache-Control
   Cache-Control: public, max-age=86400
 /assets/THIRD_PARTY_NOTICES.txt
+  ! Cache-Control
   Cache-Control: public, max-age=86400
