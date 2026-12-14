@@ -168,7 +168,7 @@ export function pricing(c) {
 <li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
 <div class="tier dim"><span class="pill planned">Planned, not available</span><h2 style="margin:6px 0 0;font-size:20px">Pro</h2><div class="price">Not priced yet</div><ul>
-<li>Under consideration: optional server-side double-claim protection, webhooks, higher limits, priority support</li><li>Nothing to buy today</li></ul>
+<li>Under consideration: optional server-side double-claim protection, webhooks, higher limits, priority support</li><li>Nothing to buy today: no checkout, no price, no commitments</li></ul>
 <a class="btn" href="${ISSUES}" rel="noopener">Tell us what you need</a></div>
 </div>
 <h2>How credits work</h2>
@@ -177,7 +177,7 @@ export function pricing(c) {
 <li>Call <code>POST /v1/credits</code> with your API key and <code>{"chain", "tx"}</code>. The payment is verified with the same code as <code>/v1/verify</code>, and each transaction can be redeemed only once.</li>
 <li>Credits are added at ${c.CHECKS_PER_USDC.toLocaleString("en-US")} verifications per USDC and used after the monthly free allowance.</li>
 </ol>
-<p>Credits are prepaid usage, not a deposit: there are no refunds of unused credits except where required by law, and credits don't expire while the service runs. If the hosted service is ever shut down, we will announce it on the <a href="/changelog">changelog</a> and GitHub at least 30 days in advance. See the <a href="/legal/terms">terms</a>.</p>
+<p>Credits are prepaid usage of a best-effort service run by an individual maintainer, not a deposit or a stored-value account. Unused credits aren't refunded, except where the law requires it. Credits don't expire while the hosted service runs. If the hosted service is ever wound down, we'll try to give reasonable advance notice on the <a href="/changelog">changelog</a> and GitHub, and you can keep verifying with the free library or a self-hosted Worker. See the <a href="/legal/terms">terms</a>.</p>
 <h2>Questions</h2>
 <p>See the <a href="/faq">FAQ</a> or <a href="/contact">contact us</a>.</p>
 </div>`;
@@ -273,7 +273,7 @@ ${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${a}<
 export const PRIVACY = `
 # Privacy policy
 
-Last updated: 14 December 2026. This describes what the PaidOnChain website and hosted API (at \`paidonchain.alrudaini-omar.workers.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
+Last updated: 14 December 2026. PaidOnChain is run by an individual open-source maintainer. This describes what the PaidOnChain website and hosted API (at \`paidonchain.alrudaini-omar.workers.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
 
 ## What we store
 
@@ -311,7 +311,7 @@ We'll note changes to this policy in the [changelog](/changelog).
 export const TERMS = `
 # Terms of use
 
-Last updated: 14 December 2026. These terms cover the hosted PaidOnChain API and this website. The source code is licensed separately under the [MIT license](/legal/license).
+Last updated: 14 December 2026. These terms cover the hosted PaidOnChain API and this website, which are run by an individual open-source maintainer as a best-effort service. "We" below means that maintainer. The source code is licensed separately under the [MIT license](/legal/license).
 
 ## The service
 
@@ -320,6 +320,10 @@ PaidOnChain reads public blockchain data and reports whether a transaction meets
 ## Provided as is
 
 The service is provided "as is" and "as available", **without warranty of any kind**, express or implied, including accuracy, availability, merchantability or fitness for a particular purpose. Results depend on third-party RPC providers and blockchains we don't control. You're responsible for deciding when a payment is final enough to deliver goods, and for keeping your own records.
+
+## Free tier and availability
+
+The free allowance, limits and features of the hosted API may change, be suspended or be discontinued at any time. There is no SLA and no guaranteed uptime. For anything critical, self-host and use your own RPC provider.
 
 ## Limitation of liability
 
@@ -333,7 +337,7 @@ To the maximum extent permitted by law, we aren't liable for indirect or consequ
 
 ## Credits
 
-Credits are prepaid usage of the hosted API, priced as on [Pricing](/pricing). They are not refundable except where required by law, can't be transferred to another key, and have no cash value. We may change prices for future purchases with notice on the changelog; credits you already bought keep their value. If we shut down the hosted service, we'll announce it at least 30 days ahead.
+Credits are prepaid usage of the hosted API, priced as on [Pricing](/pricing). They aren't refundable except where the law requires it, can't be transferred to another key, and have no cash value. Prices for future purchases may change; we'll note changes on the [changelog](/changelog) and aim to honour credits already bought at the price paid. If the hosted service is wound down, we'll try to give reasonable advance notice on the changelog and GitHub; the open-source library and self-hosted Worker remain available either way. No paid plan other than prepaid credits exists today, and nothing on this site is an offer of one.
 
 ## Suspension
 
