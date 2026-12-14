@@ -1,0 +1,97 @@
+// Site integrity: every internal link and #anchor resolves, generated files are in sync,
+// docs match the code, and no secrets or out-of-scope references ship in the repo.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import W from "../worker/index.js";
+import { PAGE_PATHS } from "../worker/site/index.js";
+import { LIB_SOURCES } from "../worker/lib-sources.js";
+import { buildLibSources } from "../scripts/build-lib.mjs";
+import { CHAINS } from "../src/index.js";
+
+const env = { KV: { get: async () => null, put: async () => {} } };
+const get = async (p, accept = "text/html") => { const r = await W.fetch(new Request("https://site.test" + p, { headers: { accept } }), env); return { s: r.status, t: await r.text(), h: r.headers }; };
+const pages = new Map();
+for (const p of PAGE_PATHS) pages.set(p, await get(p));
+
+test("every page renders with one h1, title, description, canonical and OG tags", () => {
+  for (const [p, { s, t, h }] of pages) {
+    assert.equal(s, 200, p);
+    assert.equal((t.match(/<h1[\s>]/g) || []).length, 1, p + " h1 count");
+    assert.match(t, /<title>[^<]{5,}<\/title>/, p); assert.match(t, /<meta name="description" content="[^"]{20,}">/, p);
+    assert.ok(t.includes(`<link rel="canonical" href="https://paidonchain.alrudaini-omar.workers.dev${p}">`), p + " canonical");
+    assert.match(t, /property="og:title"/, p);
+    assert.match(h.get("content-type"), /text\/html/); assert.ok(h.get("content-security-policy"), p);
+    const visible = t.replace(/<script[\s\S]*?<\/script>/g, "");
+    assert.ok(!/lorem ipsum|\bTODO\b|\bFIXME\b|undefined<|>undefined/i.test(visible) && !/\bNaN\b/.test(visible), p + " placeholder text");
+    assert.ok(!t.includes("```"), p + " unrendered markdown fence");
+  }
+});
+test("all internal links and anchors resolve", async () => {
+  const ids = new Map([...pages].map(([p, { t }]) => [p, new Set([...t.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]))]));
+  const extra = new Map();
+  const bad = [];
+  for (const [p, { t }] of pages) {
+    for (const [, href] of t.matchAll(/href="([^"]+)"/g)) {
+      if (/^(https?:|mailto:|data:)/.test(href)) continue;
+      const [path, hash] = href.split("#");
+      const target = path === "" ? p : path;
+      if (!pages.has(target)) {
+        if (!extra.has(target)) extra.set(target, (await get(target, "*/*")).s);
+        if (extra.get(target) !== 200) bad.push(`${p} -> ${href} (${extra.get(target)})`);
+        continue;
+      }
+      if (hash && !ids.get(target).has(hash)) bad.push(`${p} -> ${href} (missing anchor)`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+test("sitemap, robots and 404", async () => {
+  const sm = await get("/sitemap.xml", "*/*");
+  assert.equal((sm.t.match(/<loc>/g) || []).length, PAGE_PATHS.length); assert.equal(new Set(PAGE_PATHS).size, PAGE_PATHS.length, "no duplicate paths");
+  assert.match((await get("/robots.txt", "*/*")).t, /Sitemap: https:\/\/site\.test\/sitemap\.xml/);
+  const nf = await get("/docs/does-not-exist"); assert.equal(nf.s, 404); assert.match(nf.t, /noindex/);
+});
+test("served library is identical to src (run `npm run build:lib` after editing src)", () => {
+  assert.equal(readFileSync(new URL("../worker/lib-sources.js", import.meta.url), "utf8"), buildLibSources());
+  assert.equal(LIB_SOURCES["/lib/paidonchain.js"], readFileSync(new URL("../src/index.js", import.meta.url), "utf8"));
+});
+test("docs state the same chains, contracts and limits as the code", async () => {
+  const chains = pages.get("/docs/chains").t;
+  for (const c of Object.values(CHAINS)) { assert.ok(chains.includes(c.usdc), c.usdc); assert.ok(chains.includes(String(c.id))); for (const u of c.rpcs) assert.ok(chains.includes(u), u); }
+  const api = pages.get("/docs/api").t;
+  const workerSrc = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  const codes = new Set([...workerSrc.matchAll(/err\("([A-Z_]+)"/g)].map(m => m[1]));
+  for (const c of codes) assert.ok(api.includes(c), "API reference documents " + c);
+  for (const c of ["NOT_FOUND", "PENDING", "NOT_FINAL", "FAILED_TX", "NO_TRANSFER", "UNDERPAID", "RPC_TIMEOUT", "RPC_BAD_RESPONSE", "SIGNING_DISABLED", "SIGNING_ERROR"]) assert.ok(api.includes(c), c);
+  const receipts = pages.get("/docs/receipts").t;
+  const rsrc = readFileSync(new URL("../src/receipts.js", import.meta.url), "utf8");
+  for (const r of new Set([...rsrc.matchAll(/fail\("([A-Z_]+)"/g)].map(m => m[1]))) assert.ok(receipts.includes(r), "receipts doc lists " + r);
+  const pricing = pages.get("/pricing").t;
+  for (const s of ["100 free / month", "0.001 USDC", "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e", "Planned, not available"]) assert.ok(pricing.includes(s), s);
+});
+
+function* files(dir) {
+  for (const n of readdirSync(dir)) {
+    if ([".git", "node_modules"].includes(n)) continue;
+    const p = dir + "/" + n;
+    if (statSync(p).isDirectory()) yield* files(p); else yield p;
+  }
+}
+test("repo hygiene: no private keys, secrets or out-of-scope references", () => {
+  const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+  const hits = [];
+  const forbidden = [
+    [/"d"\s*:\s*"[A-Za-z0-9_-]{40,}"/, "private JWK"], [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, "PEM private key"],
+    [/\bpoc_[0-9a-f]{48}\b/, "API key"], [/\b(sk|pk)_(live|test)_[A-Za-z0-9]{10,}/, "secret token"],
+    [new RegExp("ni" + "rium", "i"), "third-party project reference"], [new RegExp("fault" + "line", "i"), "unrelated project reference"],
+  ];
+  for (const f of files(root)) {
+    if (f.endsWith("test/site.test.js")) continue;
+    const t = readFileSync(f, "utf8");
+    for (const [re, what] of forbidden) if (re.test(t)) hits.push(`${f.slice(root.length)}: ${what}`);
+  }
+  assert.deepEqual(hits, []);
+  const gi = readFileSync(root + "/.gitignore", "utf8");
+  assert.match(gi, /\.jwk/, ".gitignore excludes generated key files");
+});

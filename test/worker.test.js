@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import W, { TREASURY, FREE_PER_MONTH } from "../worker/index.js";
-import { DOCS } from "../worker/site.js";
+import { PAGE_PATHS, DOC_PAGES } from "../worker/site/index.js";
 import { CHAINS, TRANSFER_TOPIC } from "../src/index.js";
 
 const pad = a => "0x" + a.toLowerCase().slice(2).padStart(64, "0");
@@ -49,9 +49,9 @@ test("key creation rate limit per IP", async () => {
   assert.equal((await call("POST", "/v1/keys", { ip: "9.9.9.9" }))[0], 429);
 });
 test("site pages render", async () => {
-  const [s, home] = await call("GET", "/"); assert.equal(s, 200); assert.match(home, /Verify USDC payments/);
-  for (const d of DOCS) { const [sd, p] = await call("GET", "/docs/" + d.slug); assert.equal(sd, 200, d.slug); assert.ok(p.includes("<h1"), d.slug); assert.ok(!p.includes("```"), d.slug + " unrendered fence"); }
+  const [s, home] = await call("GET", "/"); assert.equal(s, 200); assert.match(home, /verify USDC payments/i);
+  for (const d of DOC_PAGES) { const [sd, p] = await call("GET", d.path); assert.equal(sd, 200, d.path); assert.ok(p.includes("<h1"), d.path); assert.ok(!p.includes("```"), d.path + " unrendered fence"); }
   assert.equal((await call("GET", "/docs/nope"))[0], 404);
-  const [ss, sm] = await call("GET", "/sitemap.xml"); assert.equal(ss, 200); assert.equal((sm.match(/<loc>/g) || []).length, DOCS.length + 2);
-  const [sx, px] = await call("GET", "/docs"); assert.equal(sx, 200); for (const d of DOCS) assert.ok(px.includes(`/docs/${d.slug}`), "index lists " + d.slug);
+  const [ss, sm] = await call("GET", "/sitemap.xml"); assert.equal(ss, 200); assert.equal((sm.match(/<loc>/g) || []).length, PAGE_PATHS.length);
+  const [sx, px] = await call("GET", "/docs"); assert.equal(sx, 200); for (const d of DOC_PAGES) assert.ok(px.includes(`href="${d.path}"`), "docs nav lists " + d.path);
 });

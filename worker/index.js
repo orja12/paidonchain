@@ -1,18 +1,26 @@
 // PaidOnChain hosted API + docs site (Cloudflare Worker). Billing runs on PaidOnChain itself.
-import { verifyPayment, paymentURI, PaidOnChainError, CHAINS } from "../src/index.js";
-import { renderDocsPage, renderDocsIndex, renderHome, DOCS } from "./site.js";
+import { verifyPayment, paymentURI, PaidOnChainError, CHAINS, signReceipt, publicJwkFrom } from "../src/index.js";
+import { route as siteRoute, notFound, PAGE_PATHS } from "./site/index.js";
+import { LIB_SOURCES } from "./lib-sources.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
 export const FREE_PER_MONTH = 100;
 export const CHECKS_PER_USDC = 1000;     // 0.001 USDC per check
 export const MIN_PURCHASE_USDC = "5";
+export const API_VERSION = "2026-12-14";
 const KEYS_PER_IP_PER_DAY = 3;
+const MAX_BODY_BYTES = 16 * 1024;
 const P = "poc:"; // KV key prefix
 // Public IndexNow ownership key (not a secret: search engines fetch it from /<key>.txt)
 const INDEXNOW_KEY = "782ff3c97f920dcafa173369221aed48";
+const ORDER_ID = /^[\x20-\x7E]{1,128}$/; // printable ASCII, 1-128 chars
 
-const json = (o, s = 200) => new Response(JSON.stringify(o, null, 2), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" } });
-const err = (code, message, s) => json({ ok: false, code, error: message }, s);
+const CORS = { "access-control-allow-origin": "*", "access-control-expose-headers": "x-request-id, x-paidonchain-api-version" };
+const json = (o, s = 200, rid = "") => new Response(JSON.stringify(o, null, 2), {
+  status: s,
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-request-id": rid, "x-paidonchain-api-version": API_VERSION, "x-content-type-options": "nosniff", ...CORS },
+});
+const err = (code, message, s, rid) => json({ ok: false, code, error: message, request_id: rid }, s, rid);
 const month = () => new Date().toISOString().slice(0, 7);
 const day = () => new Date().toISOString().slice(0, 10);
 
@@ -24,6 +32,8 @@ function newKey() {
   const b = crypto.getRandomValues(new Uint8Array(24));
   return "poc_" + [...b].map(x => x.toString(16).padStart(2, "0")).join("");
 }
+const newRequestId = () => "req_" + [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, "0")).join("");
+
 async function getAccount(env, req) {
   const m = (req.headers.get("authorization") || "").match(/^Bearer\s+(poc_[0-9a-f]{48})$/);
   if (!m) return null;
@@ -43,88 +53,171 @@ export function consume(acct) {
 }
 const usage = a => ({ month: a.month, free_used: a.freeUsed, free_limit: FREE_PER_MONTH, credits: a.credits, total_verifications: a.total || 0 });
 
-async function body(req) { try { return await req.json(); } catch { return null; } }
+/** Parse a JSON object body with a size cap. Returns { body } or { error: [code, message, status] }. */
+async function readJson(req) {
+  const len = Number(req.headers.get("content-length") || 0);
+  if (len > MAX_BODY_BYTES) return { error: ["BODY_TOO_LARGE", `Body must be at most ${MAX_BODY_BYTES} bytes`, 413] };
+  let text;
+  try { text = await req.text(); } catch { return { error: ["BAD_REQUEST", "Could not read body", 400] }; }
+  if (text.length > MAX_BODY_BYTES) return { error: ["BODY_TOO_LARGE", `Body must be at most ${MAX_BODY_BYTES} bytes`, 413] };
+  let b;
+  try { b = JSON.parse(text); } catch { return { error: ["BAD_REQUEST", "JSON body required", 400] }; }
+  if (!b || typeof b !== "object" || Array.isArray(b)) return { error: ["BAD_REQUEST", "JSON object body required", 400] };
+  return { body: b };
+}
+
+// ---- receipt signing (optional; configured with secrets/vars) ----
+// RECEIPT_SIGNING_JWK  (secret) Ed25519 private JWK as JSON. Unset = signing disabled.
+// RECEIPT_KID          (var, optional) key id; defaults to the JWK's kid, else derived from the public key.
+// RECEIPT_PUBLIC_KEYS  (var, optional) JSON array of extra PUBLIC JWKs to keep publishing (e.g. retired keys).
+// RECEIPT_ISSUER       (var, optional) issuer label written into receipts; defaults to the request origin.
+const signerCache = new WeakMap();
+async function getSigner(env) {
+  if (!env || !env.RECEIPT_SIGNING_JWK) return null;
+  if (signerCache.has(env)) return signerCache.get(env);
+  const jwk = JSON.parse(env.RECEIPT_SIGNING_JWK);
+  const kid = env.RECEIPT_KID || jwk.kid || "poc-" + (await sha256(jwk.x)).slice(0, 12);
+  const s = { jwk, kid, publicJwk: publicJwkFrom(jwk, kid) };
+  signerCache.set(env, s);
+  return s;
+}
+async function publishedKeys(env) {
+  const keys = [];
+  const s = await getSigner(env).catch(() => null);
+  if (s) keys.push({ ...s.publicJwk, status: "active" });
+  if (env?.RECEIPT_PUBLIC_KEYS) {
+    try { for (const k of JSON.parse(env.RECEIPT_PUBLIC_KEYS)) if (k && k.kty === "OKP" && k.crv === "Ed25519" && k.x && k.kid && !k.d) keys.push({ kty: "OKP", crv: "Ed25519", x: k.x, kid: k.kid, alg: "EdDSA", use: "sig", status: k.status || "retired" }); }
+    catch { /* ignore malformed config */ }
+  }
+  return keys;
+}
+async function buildReceipt(env, origin, { chain, tx, to, minAmount, orderId, r }) {
+  const s = await getSigner(env);
+  if (!s) return { receipt: null, receipt_error: "SIGNING_DISABLED" };
+  const payload = {
+    iss: String(env.RECEIPT_ISSUER || origin),
+    chain, tx: String(tx).toLowerCase(), to: String(to).toLowerCase(), min_amount: String(minAmount), order_id: orderId,
+    ok: !!r.ok, code: r.ok ? null : r.code, paid: r.paid ?? null,
+    confirmations: Number.isSafeInteger(r.confirmations) ? r.confirmations : null,
+    block_number: Number.isSafeInteger(r.blockNumber) ? r.blockNumber : null,
+    checked_at: new Date().toISOString(),
+  };
+  return { receipt: await signReceipt({ payload, key: s.jwk, kid: s.kid }) };
+}
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname;
-    if (req.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST" } });
+    const rid = newRequestId();
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-max-age": "86400" } });
 
-    // ---- site ----
-    if (req.method === "GET" && path === "/") return html(renderHome({ TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC }));
-    if (req.method === "GET" && (path === "/docs" || path === "/docs/")) return html(renderDocsIndex());
-    if (req.method === "GET" && path.startsWith("/docs/")) {
-      const page = renderDocsPage(path.slice(6).replace(/\/$/, ""));
-      return page ? html(page) : html(renderDocsPage("404") || "Not found", 404);
-    }
+    // ---- static/meta ----
+    if (req.method === "GET" && path === "/" + INDEXNOW_KEY + ".txt") return new Response(INDEXNOW_KEY, { headers: { "content-type": "text/plain" } });
+    if (req.method === "GET" && path === "/robots.txt") return new Response(`User-agent: *\nAllow: /\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { "content-type": "text/plain" } });
     if (req.method === "GET" && path === "/sitemap.xml") {
-      const u = [url.origin + "/", url.origin + "/docs", ...DOCS.map(d => `${url.origin}/docs/${d.slug}`)];
+      const u = PAGE_PATHS.map(p => url.origin + p);
       return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u.map(x => `<url><loc>${x}</loc></url>`).join("")}</urlset>`, { headers: { "content-type": "application/xml" } });
     }
-    if (req.method === "GET" && path === "/" + INDEXNOW_KEY + ".txt") return new Response(INDEXNOW_KEY, { headers: { "content-type": "text/plain" } });
-    if (req.method === "GET" && path === "/robots.txt") return new Response(`User-agent: *\nAllow: /\nSitemap: ${url.origin}/sitemap.xml\n`);
+    if (req.method === "GET" && LIB_SOURCES[path]) return new Response(LIB_SOURCES[path], { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
+    if (req.method === "GET" && path === "/.well-known/paidonchain-keys.json") {
+      return json({ issuer: String(env?.RECEIPT_ISSUER || url.origin), keys: await publishedKeys(env) }, 200, rid);
+    }
 
     // ---- API ----
-    if (req.method === "GET" && path === "/v1/health") return json({ ok: true, chains: Object.keys(CHAINS), treasury: TREASURY });
+    if (req.method === "GET" && path === "/v1/health") {
+      const s = await getSigner(env).catch(() => null);
+      return json({ ok: true, api_version: API_VERSION, chains: Object.keys(CHAINS), treasury: TREASURY, receipts: { enabled: !!s, kid: s?.kid ?? null } }, 200, rid);
+    }
 
     if (req.method === "POST" && path === "/v1/keys") {
       const ip = req.headers.get("cf-connecting-ip") || "unknown";
       const ipKey = P + "ip:" + day() + ":" + await sha256(ip);
       const n = Number(await env.KV.get(ipKey) || 0);
-      if (n >= KEYS_PER_IP_PER_DAY) return err("RATE_LIMITED", "Too many keys created from this network today.", 429);
+      if (n >= KEYS_PER_IP_PER_DAY) return err("RATE_LIMITED", "Too many keys created from this network today.", 429, rid);
       const key = newKey(), id = await sha256(key);
       await env.KV.put(P + "acct:" + id, JSON.stringify({ created: Date.now(), month: month(), freeUsed: 0, credits: 0, total: 0 }));
       await env.KV.put(ipKey, String(n + 1), { expirationTtl: 172800 });
-      return json({ ok: true, api_key: key, note: "Store this key now. It cannot be shown again.", free_per_month: FREE_PER_MONTH });
+      return json({ ok: true, api_key: key, note: "Store this key now. It cannot be shown again.", free_per_month: FREE_PER_MONTH, request_id: rid }, 200, rid);
     }
 
     if (path.startsWith("/v1/")) {
       const acct = await getAccount(env, req);
-      if (!acct) return err("UNAUTHORIZED", "Missing or invalid API key. Create one with POST /v1/keys.", 401);
+      if (!acct) return err("UNAUTHORIZED", "Missing or invalid API key. Create one with POST /v1/keys.", 401, rid);
 
-      if (req.method === "GET" && path === "/v1/usage") { consumeMonthRollover(acct); return json({ ok: true, ...usage(acct) }); }
+      if (req.method === "GET" && path === "/v1/usage") { consumeMonthRollover(acct); return json({ ok: true, ...usage(acct), request_id: rid }, 200, rid); }
 
       if (req.method === "POST" && path === "/v1/verify") {
-        const b = await body(req);
-        if (!b) return err("BAD_REQUEST", "JSON body required", 400);
+        const { body: b, error } = await readJson(req);
+        if (error) return err(error[0], error[1], error[2], rid);
+        let orderId = null;
+        if (b.order_id != null) {
+          orderId = typeof b.order_id === "number" && Number.isSafeInteger(b.order_id) ? String(b.order_id) : b.order_id;
+          if (typeof orderId !== "string" || !ORDER_ID.test(orderId)) return err("BAD_ORDER_ID", "order_id must be 1-128 printable ASCII characters (not billed)", 400, rid);
+        }
+        const minConf = b.min_confirmations ?? 3;
+        if (!Number.isInteger(Number(minConf))) return err("BAD_CONFIRMATIONS", "min_confirmations must be an integer (not billed)", 400, rid);
         const spent = consume(acct);
-        if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402);
+        if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402, rid);
+        const chain = b.chain ?? "base", minAmount = b.min_amount ?? b.minAmount;
         try {
-          const r = await verifyPayment({ chain: b.chain, tx: b.tx, to: b.to, minAmount: b.min_amount ?? b.minAmount, minConfirmations: Math.min(Math.max(Number(b.min_confirmations ?? 3), 1), 64) });
+          if (!CHAINS[chain]) throw new PaidOnChainError("BAD_CHAIN", `Unsupported chain "${chain}". Supported: ${Object.keys(CHAINS).join(", ")}`);
+          const r = await verifyPayment({
+            chain, tx: b.tx, to: b.to, minAmount,
+            minConfirmations: Math.min(Math.max(Number(minConf), 1), 64),
+            finality: b.finality ?? "latest",
+          });
           acct.total = (acct.total || 0) + 1; await saveAccount(env, acct);
-          return json({ ...r, billed: spent, usage: usage(acct) });
+          const out = { ...r, billed: spent, usage: usage(acct), request_id: rid };
+          if (orderId != null) Object.assign(out, { order_id: orderId }, await buildReceipt(env, url.origin, { chain, tx: b.tx, to: b.to, minAmount, orderId, r }).catch(() => ({ receipt: null, receipt_error: "SIGNING_ERROR" })));
+          return json(out, 200, rid);
         } catch (e) {
           refund(acct, spent); await saveAccount(env, acct);   // inputs/RPC errors are not billed
-          if (e instanceof PaidOnChainError && e.code.startsWith("RPC")) return err(e.code, "Upstream RPC failed; not billed. Retry.", 502);
-          if (e instanceof PaidOnChainError) return err(e.code, e.message + " (not billed)", 400);
-          return err("INTERNAL", "Unexpected error; not billed.", 500);
+          if (e instanceof PaidOnChainError && e.code.startsWith("RPC")) return err(e.code, "Upstream RPC failed; not billed. Retry.", 502, rid);
+          if (e instanceof PaidOnChainError) return err(e.code, e.message + " (not billed)", 400, rid);
+          return err("INTERNAL", "Unexpected error; not billed.", 500, rid);
         }
       }
 
       if (req.method === "POST" && path === "/v1/credits") {
-        const b = await body(req);
-        if (!b) return err("BAD_REQUEST", "JSON body required", 400);
+        const { body: b, error } = await readJson(req);
+        if (error) return err(error[0], error[1], error[2], rid);
         const chain = String(b.chain || "base"), tx = String(b.tx || "").toLowerCase();
         const lock = P + "credit-tx:" + chain + ":" + tx;
-        if (await env.KV.get(lock)) return err("TX_USED", "This transaction was already redeemed for credits.", 409);
+        if (await env.KV.get(lock)) return err("TX_USED", "This transaction was already redeemed for credits.", 409, rid);
         let r;
         try { r = await verifyPayment({ chain, tx, to: TREASURY, minAmount: MIN_PURCHASE_USDC }); }
-        catch (e) { return err(e.code || "INTERNAL", e.message, e.code?.startsWith("RPC") ? 502 : 400); }
-        if (!r.ok) return json({ ...r, hint: r.code === "UNDERPAID" ? `Minimum purchase is ${MIN_PURCHASE_USDC} USDC.` : undefined }, 402);
+        catch (e) { return err(e.code || "INTERNAL", e.message, e.code?.startsWith("RPC") ? 502 : 400, rid); }
+        if (!r.ok) return json({ ...r, hint: r.code === "UNDERPAID" ? `Minimum purchase is ${MIN_PURCHASE_USDC} USDC.` : undefined, request_id: rid }, 402, rid);
         const add = Math.floor(Number(r.paid) * CHECKS_PER_USDC);
         await env.KV.put(lock, JSON.stringify({ acct: acct.id, paid: r.paid, at: Date.now() }));
         acct.credits = (acct.credits || 0) + add; await saveAccount(env, acct);
-        return json({ ok: true, paid_usdc: r.paid, credits_added: add, usage: usage(acct) });
+        return json({ ok: true, paid_usdc: r.paid, credits_added: add, usage: usage(acct), request_id: rid }, 200, rid);
       }
 
       if (req.method === "GET" && path === "/v1/payment-uri") {
-        try { return json({ ok: true, uri: paymentURI({ chain: url.searchParams.get("chain") || "base", to: url.searchParams.get("to"), amount: url.searchParams.get("amount") || undefined }) }); }
-        catch (e) { return err(e.code || "BAD_REQUEST", e.message, 400); }
+        try { return json({ ok: true, uri: paymentURI({ chain: url.searchParams.get("chain") || "base", to: url.searchParams.get("to"), amount: url.searchParams.get("amount") || undefined }), request_id: rid }, 200, rid); }
+        catch (e) { return err(e.code || "BAD_REQUEST", e.message, 400, rid); }
       }
+      return err("NOT_FOUND", "No such API route. See /docs/api", 404, rid);
     }
-    return err("NOT_FOUND", "No such route. See /docs/quickstart", 404);
+
+    // ---- site ----
+    if (req.method === "GET" || req.method === "HEAD") {
+      const page = siteRoute(path, { TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, API_VERSION });
+      if (page) return html(page.html, page.status, req.method === "HEAD");
+      if ((req.headers.get("accept") || "").includes("text/html")) return html(notFound(path), 404, req.method === "HEAD");
+    }
+    return err("NOT_FOUND", "Not found. See /docs", 404, rid);
   },
 };
 function consumeMonthRollover(a) { const m = month(); if (a.month !== m) { a.month = m; a.freeUsed = 0; } }
 function refund(a, spent) { if (spent === "free") a.freeUsed--; else if (spent === "credit") a.credits++; }
-function html(s, status = 200) { return new Response(s, { status, headers: { "content-type": "text/html;charset=utf-8" } }); }
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+};
+function html(s, status = 200, head = false) {
+  return new Response(head ? null : s, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": status === 200 ? "public, max-age=300" : "no-store", ...SECURITY_HEADERS } });
+}

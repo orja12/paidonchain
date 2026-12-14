@@ -1,11 +1,14 @@
 {
   "name": "paidonchain",
-  "version": "0.1.0",
-  "description": "Verify stablecoin (USDC) payments on-chain in one call. Zero dependencies. No custody, no Stripe.",
+  "version": "0.2.0",
+  "description": "Verify USDC payments on-chain in one call, with optional Ed25519-signed receipts. Zero dependencies. Non-custodial.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
   },
   "files": [
     "src",
@@ -13,7 +16,9 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:lib": "node scripts/build-lib.mjs",
+    "gen:receipt-key": "node scripts/generate-receipt-key.mjs"
   },
   "keywords": [
     "usdc",
@@ -24,7 +29,9 @@
     "stablecoin",
     "web3",
     "cloudflare-workers",
-    "eip-681"
+    "eip-681",
+    "signed-receipts",
+    "ed25519"
   ],
   "repository": {
     "type": "git",
@@ -34,5 +41,6 @@
   "license": "MIT",
   "engines": {
     "node": ">=18"
-  }
+  },
+  "types": "src/index.d.ts"
 }

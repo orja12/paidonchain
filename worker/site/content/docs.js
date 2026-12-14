@@ -1,0 +1,273 @@
+// Core documentation pages. Facts here must match src/ and worker/ exactly (tests check key ones).
+const API = "https://paidonchain.alrudaini-omar.workers.dev";
+
+export const CORE_DOCS = [
+{ path: "/docs/quickstart", title: "Quickstart", desc: "Verify a USDC payment on Base or Arbitrum in one call, with the free MIT library or the hosted API.", body: `
+# Quickstart
+
+PaidOnChain answers one question: **did this transaction really pay this address at least this much USDC?** It reads the chain and never touches funds. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
+
+## 1. Library (free, MIT, zero dependencies)
+
+\`\`\`bash
+npm install paidonchain
+\`\`\`
+
+\`\`\`js
+import { verifyPayment } from "paidonchain";
+
+const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress", minAmount: "19" });
+if (r.ok) fulfil(order);                 // r.paid, r.from, r.confirmations
+else console.log(r.code, r.reason);      // PENDING, NOT_FOUND, UNDERPAID, NO_TRANSFER, FAILED_TX, NOT_FINAL
+\`\`\`
+
+Runs on Node 18+ (Node 20+ for signed receipts), Cloudflare Workers, Deno, Bun and modern browsers.
+
+## 2. Hosted API
+
+\`\`\`bash
+# get a key (100 free verifications per month)
+curl -X POST ${API}/v1/keys
+
+# verify
+curl -X POST ${API}/v1/verify \\
+  -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
+  -d '{"chain":"base","tx":"0x…","to":"0xYourAddress","min_amount":"19"}'
+\`\`\`
+
+The response is the library result plus \`billed\`, \`usage\` and \`request_id\`. Bad input and upstream RPC failures are never billed. Add \`"order_id"\` to also get a [signed receipt](/docs/receipts).
+
+## 3. Make fulfillment idempotent
+
+The chain proves a transfer happened. It cannot know which of your orders it was for. Before marking an order paid, your app must make sure the same transaction has never paid anything else, with a unique constraint in your own database. The [idempotent fulfillment recipe](/docs/idempotent-order-fulfillment) shows the exact pattern.
+
+## Next steps
+
+- [API reference](/docs/api): every field, error code and limit
+- [Signed receipts](/docs/receipts): keep a verifiable record next to each order
+- [Playground](/playground): try a verification in your browser
+- [Security & limits](/docs/security): what PaidOnChain does and does not guarantee
+` },
+
+{ path: "/docs/api", title: "API reference", desc: "PaidOnChain hosted API: /v1/verify request and response schemas, optional order_id receipts, error codes, limits and versioning.", body: `
+# API reference
+
+Base URL: \`${API}\`. All requests and responses are JSON. CORS is open (\`*\`), so you can call the API from a browser, but **never ship your API key to a browser**: verify from your backend.
+
+## Authentication
+
+Send your key as a bearer token: \`authorization: Bearer poc_…\`. Create a key with \`POST /v1/keys\` (no sign-up). Keys are shown once; only their SHA-256 hash is stored.
+
+## POST /v1/verify
+
+Verify that a transaction paid at least \`min_amount\` USDC to \`to\`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| \`chain\` | string | no | \`base\` (default) or \`arbitrum\` |
+| \`tx\` | string | yes | \`0x\` + 64 hex characters |
+| \`to\` | string | yes | your receiving address |
+| \`min_amount\` | string | yes | decimal USDC, up to 6 decimals, e.g. \`"19.5"\` (\`minAmount\` also accepted) |
+| \`min_confirmations\` | integer | no | default 3; values outside 1-64 are clamped |
+| \`finality\` | string | no | \`latest\` (default), \`safe\` or \`finalized\`: also require the block to be at or below the chain's tagged block |
+| \`order_id\` | string | no | 1-128 printable ASCII characters. When present, the response includes a signed receipt |
+
+### Response (HTTP 200)
+
+A verification that ran always returns HTTP 200, whether or not the payment is valid. Check \`ok\`.
+
+\`\`\`json
+{
+  "ok": true,
+  "paid": "19",
+  "overpaid": false,
+  "from": "0x1111…",
+  "senders": ["0x1111…"],
+  "confirmations": 12,
+  "blockNumber": 23000000,
+  "tx": "0xab…",
+  "chain": "base",
+  "billed": "free",
+  "usage": { "month": "2026-12", "free_used": 1, "free_limit": 100, "credits": 0, "total_verifications": 1 },
+  "request_id": "req_3f2a…"
+}
+\`\`\`
+
+When \`ok\` is \`false\`, \`code\` and \`reason\` explain why:
+
+| code | Meaning | What to do |
+|---|---|---|
+| \`NOT_FOUND\` | no receipt for this tx on this chain (yet) | retry in a few seconds; check the chain |
+| \`PENDING\` | fewer confirmations than requested | retry later |
+| \`NOT_FINAL\` | block not yet \`safe\`/\`finalized\` (only with \`finality\`) | retry later |
+| \`FAILED_TX\` | the transaction reverted | not a payment |
+| \`NO_TRANSFER\` | no transfer of canonical USDC to \`to\` in this tx | not a payment to you (fake tokens land here) |
+| \`UNDERPAID\` | transfers to \`to\` sum to less than \`min_amount\`; \`paid\` shows the amount | ask for the difference or refund manually |
+
+### With order_id: signed receipt
+
+\`\`\`json
+{
+  "ok": true, "paid": "19", "…": "…",
+  "order_id": "1042",
+  "receipt": {
+    "v": 1, "alg": "EdDSA", "kid": "poc-2026-12",
+    "payload": { "iss": "…", "chain": "base", "tx": "0xab…", "to": "0x22…", "min_amount": "19", "order_id": "1042",
+                 "ok": true, "code": null, "paid": "19", "confirmations": 12, "block_number": 23000000,
+                 "checked_at": "2026-12-14T21:00:00.000Z", "kid": "poc-2026-12", "v": 1 },
+    "sig": "base64url…"
+  }
+}
+\`\`\`
+
+Receipts are issued for failed checks too (\`ok: false\` with a \`code\`), so you can prove what the verifier answered. If the server has no signing key configured, the response contains \`"receipt": null\` and \`"receipt_error": "SIGNING_DISABLED"\`; check \`GET /v1/health\` → \`receipts.enabled\`. If signing fails unexpectedly, you get \`"receipt_error": "SIGNING_ERROR"\`; the verification result itself is still valid and billed normally. See [Signed receipts](/docs/receipts).
+
+## Errors (HTTP 4xx/5xx)
+
+Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_id": "…" }\`. None of these are billed.
+
+| HTTP | code | When |
+|---|---|---|
+| 400 | \`BAD_REQUEST\` | body is not a JSON object |
+| 400 | \`BAD_TX\`, \`BAD_TO\`, \`BAD_AMOUNT\`, \`BAD_CHAIN\`, \`BAD_FINALITY\`, \`BAD_CONFIRMATIONS\`, \`BAD_ORDER_ID\` | invalid field |
+| 401 | \`UNAUTHORIZED\` | missing or unknown API key |
+| 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
+| 404 | \`NOT_FOUND\` | unknown route |
+| 409 | \`TX_USED\` | \`/v1/credits\`: this transaction was already redeemed |
+| 413 | \`BODY_TOO_LARGE\` | body over 16 KB |
+| 429 | \`RATE_LIMITED\` | more than 3 keys created from one network in a day |
+| 502 | \`RPC_HTTP\`, \`RPC_ERROR\`, \`RPC_TIMEOUT\`, \`RPC_BAD_RESPONSE\` | the upstream RPC failed; retry with backoff |
+| 500 | \`INTERNAL\` | unexpected error; please report the \`request_id\` |
+
+## Other endpoints
+
+| Method & path | Auth | Purpose |
+|---|---|---|
+| \`GET /v1/health\` | no | status, supported chains, receipt signing status and key id |
+| \`POST /v1/keys\` | no | create an API key (3 per network per day) |
+| \`GET /v1/usage\` | key | this month's usage and credits |
+| \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
+| \`GET /v1/payment-uri?to=…&amount=…&chain=…\` | key | EIP-681 wallet link for a USDC transfer |
+| \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
+
+## Limits
+
+- **Monthly quota:** 100 free verifications per key per month, then prepaid credits.
+- **Key creation:** 3 keys per network per day.
+- **Request size:** 16 KB.
+- **No per-second rate limit is enforced today.** Please stay under about 5 requests per second per key; bursts can hit limits of the public RPCs behind the API and return \`RPC_*\` errors (not billed).
+
+## Versioning
+
+The API is versioned in the path (\`/v1\`). Within \`v1\`, changes are additive only: new optional request fields and new response fields. Every response carries \`x-paidonchain-api-version\` (currently a date) and \`x-request-id\`. Ignore unknown response fields.
+` },
+
+{ path: "/docs/receipts", title: "Signed receipts", desc: "Optional Ed25519-signed verification receipts bound to (chain, tx, order_id, result, time): format, key discovery, verification and key rotation.", body: `
+# Signed receipts
+
+Pass an \`order_id\` to \`/v1/verify\` and the response also contains a **receipt**: a signed statement of what the verifier answered for that \`(chain, tx, order_id)\` at a given time. Store it next to the order. Anyone with the issuer's public key can check it later, offline, without calling the API.
+
+> [!WARNING]
+> A receipt is evidence, not a lock. It records what was answered. It does **not** stop the same transaction being claimed for a second order. Your app must still refuse a tx it has already accepted ([idempotent fulfillment](/docs/idempotent-order-fulfillment)).
+
+## What it's good for
+
+- **Audits and disputes:** "on 2026-12-14 at 21:00 UTC, the verifier confirmed tx 0xab… paid 19 USDC to us for order 1042."
+- **Spotting double claims:** a second order presenting a receipt for the same \`tx\` is easy to detect.
+- **Handing proof to another system** (accounting, support tools) without sharing an API key.
+
+## Format (version 1)
+
+\`\`\`json
+{
+  "v": 1,
+  "alg": "EdDSA",
+  "kid": "poc-2026-12",
+  "payload": {
+    "iss": "${API}",
+    "chain": "base",
+    "tx": "0xab…",
+    "to": "0x22…",
+    "min_amount": "19",
+    "order_id": "1042",
+    "ok": true,
+    "code": null,
+    "paid": "19",
+    "confirmations": 12,
+    "block_number": 23000000,
+    "checked_at": "2026-12-14T21:00:00.000Z",
+    "kid": "poc-2026-12",
+    "v": 1
+  },
+  "sig": "base64url Ed25519 signature"
+}
+\`\`\`
+
+The payload is flat: only strings, booleans, safe integers and \`null\`. \`kid\` and \`v\` appear inside the signed payload too, so they can't be swapped. \`tx\` and \`to\` are lowercase.
+
+### What exactly is signed
+
+The signature is Ed25519 over these bytes:
+
+\`\`\`text
+UTF-8( "paidonchain-receipt-v1\\n" + canonical_json(payload) )
+\`\`\`
+
+\`canonical_json\` sorts keys by code point and uses no whitespace, with standard JSON string escaping. The fixed prefix makes sure a PaidOnChain signature can never be reused as a signature over some other kind of message.
+
+## Public keys
+
+Keys are published as a standard JWKS at:
+
+\`\`\`text
+GET ${API}/.well-known/paidonchain-keys.json
+\`\`\`
+
+\`\`\`json
+{ "issuer": "${API}",
+  "keys": [ { "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "poc-2026-12", "alg": "EdDSA", "use": "sig", "status": "active" } ] }
+\`\`\`
+
+Fetch it once and pin it in your config; you don't need to fetch it on every check. Retired keys stay listed (\`"status": "retired"\`) so old receipts remain verifiable. Self-hosted deployments publish their own keys at the same path.
+
+> [!NOTE]
+> Hosted signing is turned on once the production key is installed. Until then the hosted API returns \`"receipt": null, "receipt_error": "SIGNING_DISABLED"\`, and \`GET /v1/health\` shows \`"receipts": { "enabled": false }\`.
+
+## Verify a receipt (library)
+
+\`\`\`js
+import { checkVerifyReceipt } from "paidonchain";
+
+const jwks = await (await fetch("${API}/.well-known/paidonchain-keys.json")).json(); // or pinned config
+
+const res = await checkVerifyReceipt(order.receipt, {
+  keys: jwks,
+  orderId: order.id,      // must match exactly
+  tx: order.txHash,       // optional extra bindings
+  to: PAY_TO,
+  requireOk: true,        // only accept successful verifications
+  maxAgeSeconds: 3600,    // optional freshness window
+});
+if (!res.valid) throw new Error("receipt rejected: " + res.reason);
+\`\`\`
+
+\`checkVerifyReceipt\` never throws for a bad receipt. It returns \`{ valid: false, reason }\` with one of: \`MALFORMED\`, \`UNSUPPORTED_VERSION\`, \`UNSUPPORTED_ALG\`, \`KID_MISMATCH\`, \`NO_KEYS\`, \`UNKNOWN_KID\`, \`BAD_SIGNATURE\`, \`ORDER_MISMATCH\`, \`TX_MISMATCH\`, \`CHAIN_MISMATCH\`, \`TO_MISMATCH\`, \`NOT_OK\`, \`FUTURE_DATED\`, \`EXPIRED\`.
+
+You can also verify receipts in the browser, offline: [Playground → Receipt verifier](/playground#receipt).
+
+## Key rotation
+
+1. Generate a new key and give it a new \`kid\` (see [Self-hosting](/docs/self-hosting#signing-key)).
+2. Add the **old public key** to \`RECEIPT_PUBLIC_KEYS\` with \`"status": "retired"\`, so it stays published.
+3. Replace the \`RECEIPT_SIGNING_JWK\` secret with the new private key.
+4. New receipts use the new \`kid\`; old receipts keep verifying against the retired key.
+
+If a private key leaks, remove its public key from the published list (receipts signed with it should no longer be trusted) and rotate immediately.
+
+## Design notes
+
+- **Why Ed25519:** small keys and signatures, deterministic, and available in Web Crypto on Workers, Node 20+, Deno, Bun and current browsers, so verification needs no dependencies.
+- **Why the receipt includes failures:** an \`UNDERPAID\` receipt is as useful in a dispute as an \`ok\` one.
+- **Why there is no server-side dedupe by default:** the API sees API keys, not your orders, and Workers KV is eventually consistent (no unique constraint). A reliable double-claim guard belongs in your own database. An optional server-side dedupe mode is on the [roadmap](/roadmap).
+` },
+];

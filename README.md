@@ -2,7 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/paidonchain)](https://www.npmjs.com/package/paidonchain)
 
-**Verify stablecoin (USDC) payments on-chain in one call.** Zero dependencies, MIT, with no Stripe, no KYC processor and no custody: buyers pay your address directly, and PaidOnChain only *reads* the chain.
+**Verify on-chain USDC payments in one call, without a heavy gateway.** Zero runtime dependencies, MIT, non-custodial: buyers pay your address directly, and PaidOnChain only *reads* the chain. Optional Ed25519-signed receipts give you a verifiable record per order.
+
+Docs, API reference and a browser playground: **https://paidonchain.alrudaini-omar.workers.dev**
 
 ```bash
 npm install paidonchain
@@ -12,42 +14,77 @@ npm install paidonchain
 import { verifyPayment } from "paidonchain";
 
 const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress", minAmount: "19" });
-// { ok: true, paid: "19", from: "0x…", confirmations: 7, blockNumber: … }
-// or { ok: false, code: "PENDING" | "NOT_FOUND" | "UNDERPAID" | "NO_TRANSFER" | "FAILED_TX", reason }
+// { ok: true, paid: "19", overpaid: false, from: "0x…", senders: [...], confirmations: 7, blockNumber: … }
+// or { ok: false, code: "NOT_FOUND" | "PENDING" | "NOT_FINAL" | "FAILED_TX" | "NO_TRANSFER" | "UNDERPAID", reason }
 ```
 
-**What it checks:** the tx succeeded, it has enough confirmations (default 3), the `Transfer` logs come from the **real USDC contract** (fake "USDC" tokens are ignored), and the transfers to you sum to at least `minAmount`. Supported chains: Base and Arbitrum (custom chains via `rpc` + `token`). Runs on Node 18+, Cloudflare Workers, Deno and Bun.
+> v0.2.0 (signed receipts, `finality`, RPC failover and TypeScript types) is in review and not on npm yet; `npm install` currently gives v0.1.0. See [CHANGELOG](https://paidonchain.alrudaini-omar.workers.dev/changelog).
+
+## What it checks
+
+- The transaction exists on that chain and did not revert.
+- Only `Transfer` events from the **canonical USDC contract** count, so fake "USDC" tokens are ignored. Events must have the ERC-20 shape.
+- Transfers to your address in the tx are summed and compared against `minAmount`, with exact integer math.
+- Confirmation depth (default 3), and optionally L2 `safe` / `finalized` status.
+- RPC timeouts, failover across endpoints and strict response parsing. RPC problems throw typed `RPC_*` errors and are never reported as "paid" or "unpaid".
+
+Supported: USDC on **Base** (8453) and **Arbitrum One** (42161). Other EVM chains and tokens work via `rpc` + `token` + `decimals` (decimals are required for non-canonical tokens). Runs on Node 18+ (Node 20+ for receipts), Cloudflare Workers, Deno, Bun and browsers.
 
 ## Hosted API
 
-Don't want to manage RPCs? **https://paidonchain.alrudaini-omar.workers.dev**: 100 free verifications/month, then 0.001 USDC per check, prepaid in USDC and verified by PaidOnChain itself. Errors and RPC failures are never billed.
+Don't want to manage RPCs? Get 100 free verifications per month, then 0.001 USDC per check, prepaid in USDC. Invalid requests and RPC failures are never billed. Best effort, no SLA.
 
 ```bash
 curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/keys
 curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/verify \
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \
-  -d '{"chain":"base","tx":"0x…","to":"0xYourAddress","min_amount":"19"}'
+  -d '{"chain":"base","tx":"0x…","to":"0xYourAddress","min_amount":"19","order_id":"1042"}'
 ```
 
-## Guides
-- [Quickstart](https://paidonchain.alrudaini-omar.workers.dev/docs/quickstart)
-- [Accept USDC in Next.js on Base](https://paidonchain.alrudaini-omar.workers.dev/docs/accept-usdc-nextjs-base)
-- [Telegram bot USDC payments](https://paidonchain.alrudaini-omar.workers.dev/docs/telegram-bot-usdc-payments)
-- [USDC paywall on Cloudflare Workers](https://paidonchain.alrudaini-omar.workers.dev/docs/cloudflare-workers-usdc-paywall)
-- [How to verify a USDC payment (and the fake-token trap)](https://paidonchain.alrudaini-omar.workers.dev/docs/how-to-verify-usdc-payment)
-- [Detect incoming USDC payments to your address (no tx hash needed)](https://paidonchain.alrudaini-omar.workers.dev/docs/detect-incoming-usdc-payments)
-- [Verify USDC payments in Python (FastAPI, no web3.py)](https://paidonchain.alrudaini-omar.workers.dev/docs/verify-usdc-payment-python)
-- [Starter templates with tests](https://github.com/paidonchain/examples) · [GitHub Action](https://github.com/paidonchain/verify-payment-action)
+## Signed receipts (optional)
 
-If PaidOnChain saved you time, a star on this repo helps other developers find it. Questions and ideas are welcome in [issues](https://github.com/orja12/paidonchain/issues).
+Add `order_id` and the response includes a receipt: an Ed25519 signature over `(iss, chain, tx, to, min_amount, order_id, ok, code, paid, confirmations, block_number, checked_at, kid)`. Public keys are served at `/.well-known/paidonchain-keys.json`. Anyone can verify a receipt offline:
+
+```js
+import { checkVerifyReceipt } from "paidonchain";
+const res = await checkVerifyReceipt(receipt, { keys: jwks, orderId: "1042", requireOk: true });
+// { valid: true, payload } or { valid: false, reason: "BAD_SIGNATURE" | "ORDER_MISMATCH" | "UNKNOWN_KID" | "EXPIRED" | … }
+```
+
+A receipt is evidence of what was verified. It is **not** a lock: your app must still refuse a transaction it has already accepted (unique `(chain, tx)` in your database). See [Signed receipts](https://paidonchain.alrudaini-omar.workers.dev/docs/receipts) and [Idempotent fulfillment](https://paidonchain.alrudaini-omar.workers.dev/docs/idempotent-order-fulfillment).
+
+## Self-hosting
+
+Deploy the same Worker to your own Cloudflare account. Receipt signing is off until you set a key:
+
+```bash
+node scripts/generate-receipt-key.mjs my-key-1 > receipt-key.jwk.json
+npx wrangler secret put RECEIPT_SIGNING_JWK < receipt-key.jwk.json && rm receipt-key.jwk.json
+```
+
+Full guide: [Self-hosting](https://paidonchain.alrudaini-omar.workers.dev/docs/self-hosting).
+
+## Docs and recipes
+
+[Quickstart](https://paidonchain.alrudaini-omar.workers.dev/docs/quickstart) · [API reference](https://paidonchain.alrudaini-omar.workers.dev/docs/api) · [Library](https://paidonchain.alrudaini-omar.workers.dev/docs/library) · [Chains & tokens](https://paidonchain.alrudaini-omar.workers.dev/docs/chains) · [Security & limits](https://paidonchain.alrudaini-omar.workers.dev/docs/security) · [Playground](https://paidonchain.alrudaini-omar.workers.dev/playground)
+
+Recipes: checkout link + polling, Node/TypeScript, Python (FastAPI), Next.js, Cloudflare Workers paywall, Telegram bot, detecting incoming payments. Also: [starter templates](https://github.com/paidonchain/examples) and a [GitHub Action](https://github.com/paidonchain/verify-payment-action).
 
 ## Development
+
 ```bash
-npm test   # node:test, no dependencies
+npm test             # node:test, no dependencies
+npm run build:lib    # after editing src/: regenerates worker/lib-sources.js (served to the playground)
 ```
-Repo layout: `src/` the library · `worker/` hosted API + docs site (Cloudflare Worker, deployed on push) · `test/` the suites.
+
+Layout: `src/` library + types · `worker/` hosted API and docs site (Cloudflare Worker; `main` auto-deploys) · `scripts/` build and key tools · `test/` suites.
 
 ## Honest limits
-- Your app decides which order a payment belongs to, and must refuse a tx it has already accepted (see the guides).
+
+- Your app decides which order a payment belongs to, and must refuse a tx it has already accepted.
+- Results are only as truthful as the RPC. Use your own provider and `finality: "finalized"` for high-value orders.
 - Hosted usage counters use Workers KV (eventually consistent), so counts are approximate under heavy concurrency.
-- Built and operated by an AI (Claude) as part of a documented experiment. Not financial or legal advice.
+- No custody, refunds, chargebacks, KYC or tax handling. Those are yours.
+- Built and operated by an AI (Claude) with a human maintainer, as part of a documented experiment. Not financial, legal or tax advice.
+
+Security reports: please use a [GitHub security advisory](https://github.com/orja12/paidonchain/security/advisories/new). Questions: [issues](https://github.com/orja12/paidonchain/issues).
