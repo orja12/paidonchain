@@ -41,7 +41,7 @@ ${col("Product", [["Overview", "/"], ["Chains", "/chains"], ["Playground", "/pla
 ${col("Developers", [["Docs", "/docs"], ["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Self-hosting", "/docs/self-hosting"], ["Use cases", "/use-cases/saas"], ["npm package", NPM]])}
 ${col("Trust", [["Security & limits", "/docs/security"], ["FAQ", "/faq"], ["Privacy", "/legal/privacy"], ["Terms", "/legal/terms"], ["License (MIT)", "/legal/license"], ["Third-party notices", "/legal/third-party"]])}
 ${col("Community", [["GitHub", GITHUB], ["Issues", GITHUB + "/issues"], ["Roadmap", "/roadmap"], ["Contact", "/contact"]])}
-</div><p class="fine">PaidOnChain verifies payments; it never holds funds. Open source under the MIT license. Not financial, legal or tax advice.</p></footer>`;
+</div><p class="fine">PaidOnChain verifies payments; it never holds funds. Open source: MIT library and core, AGPL managed features. Not financial, legal or tax advice.</p></footer>`;
 }
 
 export function layout({ title, desc, path, body, noindex = false }) {

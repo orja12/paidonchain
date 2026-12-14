@@ -79,7 +79,11 @@ npm test             # node:test, no dependencies
 npm run build:lib    # after editing src/: regenerates worker/lib-sources.js (served to the playground)
 ```
 
-Layout: `src/` library + types · `worker/` hosted API and docs site (Cloudflare Worker; `main` auto-deploys) · `scripts/` build and key tools · `test/` suites.
+Layout: `src/` library + types · `worker/` hosted API and docs site (Cloudflare Worker; `main` auto-deploys) · `cloud/` managed-service features · `scripts/` build and key tools · `test/` suites.
+
+## License
+
+The library (`src/`, everything published to npm) and most of this repository are **MIT**. The managed-service features in `cloud/` are **AGPL-3.0-only**. See [LICENSING.md](./LICENSING.md).
 
 ## Honest limits
 

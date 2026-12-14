@@ -197,7 +197,7 @@ export function pricing(c) {
   const minChecks = Number(c.MIN_PURCHASE_USDC) * c.CHECKS_PER_USDC;
   return `<section class="page-head"><div class="wrap"><span class="eyebrow"><span class="pill live">Flat pricing</span> never a percentage of your sales</span>
 <h1>Pricing</h1>
-<p class="lead">Open core. The library and the Worker are MIT and free forever. The hosted API charges a flat amount per verification, paid in USDC, and nothing on payment volume.</p>
+<p class="lead">Open core. The library and the core Worker are MIT and free forever; managed features are open source under the AGPL. The hosted API charges a flat amount per verification, paid in USDC, and nothing on payment volume.</p>
 </div></section><div class="wrap"><div class="tiers tiers4">
 <div class="tier"><span class="pill live">Available</span><h2>Self-hosted</h2><div class="price">$0</div><ul>
 <li>MIT library and Cloudflare Worker</li><li>Unlimited verifications (your RPC limits apply)</li><li>Your own receipt signing key and domain</li><li>Community support via GitHub issues</li></ul>
@@ -443,11 +443,22 @@ We may update these terms. Material changes will be announced on the [changelog]
 export const LICENSE_PAGE = `
 # License
 
-The PaidOnChain library, API Worker and this documentation site are open source under the **MIT License**. The full text is in the [LICENSE file](${GITHUB}/blob/main/LICENSE).
+PaidOnChain is open source under two licenses:
 
-In short, you may use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, provided the copyright and permission notice is included in all copies or substantial portions. The software is provided **"as is", without warranty of any kind**.
+| Part | License |
+|---|---|
+| The \`paidonchain\` npm library (\`src/\`), the core API Worker and this documentation site | **MIT** ([LICENSE](${GITHUB}/blob/main/LICENSE)) |
+| Managed-service features in \`cloud/\` (double-claim ledger, watcher and webhooks, hosted checkout, console, plan limits) | **AGPL-3.0-only** ([cloud/LICENSE](${GITHUB}/blob/main/cloud/LICENSE)) |
 
-PaidOnChain has **zero third-party runtime dependencies**. It uses only platform APIs (\`fetch\`, Web Crypto).
+Installing the npm package never brings in AGPL code. Details: [LICENSING.md](${GITHUB}/blob/main/LICENSING.md).
+
+**MIT, in short:**
+
+You may use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, provided the copyright and permission notice is included in all copies or substantial portions. The software is provided **"as is", without warranty of any kind**.
+
+**AGPL, in short:** you may use, modify and self-host the \`cloud/\` code; if you offer a modified version as a network service, you must make its source available to its users.
+
+The library has **zero third-party runtime dependencies**. It uses only platform APIs (\`fetch\`, Web Crypto).
 
 "USDC" is a trademark of Circle Internet Financial. "Base", "Arbitrum" and "Cloudflare" belong to their respective owners. PaidOnChain isn't affiliated with or endorsed by any of them.
 `;
