@@ -188,9 +188,9 @@ export const ROADMAP = `
 
 What we're working on, in rough order. Nothing here is a commitment or comes with a date. Suggest changes in [GitHub issues](${ISSUES}).
 
-## Now: v0.2
+## Shipped: v0.2 (December 2026)
 
-- Signed verification receipts bound to \`order_id\` (Ed25519, JWKS key discovery, rotation)
+- Signed verification receipts bound to \`order_id\` (Ed25519, JWKS key discovery, rotation); hosted signing live with key \`poc-2026-12\`
 - Library hardening: RPC timeouts and failover, strict response parsing, explicit decimals for custom tokens, \`safe\`/\`finalized\` finality option
 - Structured error codes and \`request_id\` on every API response
 - New documentation site with a browser playground and an offline receipt verifier
@@ -198,7 +198,6 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 ## Next
 
 - Publish \`paidonchain@0.2.0\` to npm
-- Enable hosted receipt signing with a production key
 - A small Python package with the same checks and receipt verification
 - More recipes: Express, Hono, Django
 
@@ -221,7 +220,9 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
-## v0.2.0 (unreleased, in review)
+## v0.2.0 (hosted API: 2026-12-14 · npm: pending)
+
+Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`poc-2026-12\`.
 
 **Added**
 - Optional \`order_id\` on \`POST /v1/verify\`; the response then includes a signed receipt (Ed25519) over \`(iss, chain, tx, to, min_amount, order_id, ok, code, paid, confirmations, block_number, checked_at, kid)\`

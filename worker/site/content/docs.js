@@ -231,7 +231,7 @@ GET ${API}/.well-known/paidonchain-keys.json
 Fetch it once and pin it in your config; you don't need to fetch it on every check. Retired keys stay listed (\`"status": "retired"\`) so old receipts remain verifiable. Self-hosted deployments publish their own keys at the same path.
 
 > [!NOTE]
-> Hosted signing is turned on once the production key is installed. Until then the hosted API returns \`"receipt": null, "receipt_error": "SIGNING_DISABLED"\`, and \`GET /v1/health\` shows \`"receipts": { "enabled": false }\`.
+> Hosted signing is live. The active key id is \`poc-2026-12\`, and \`GET /v1/health\` shows \`"receipts": { "enabled": true, "kid": "poc-2026-12" }\`. A self-hosted deployment without a key returns \`"receipt": null, "receipt_error": "SIGNING_DISABLED"\`.
 
 ## Verify a receipt (library)
 
