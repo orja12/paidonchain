@@ -2,89 +2,124 @@
 // Everything here must stay factual: no invented users, logos, metrics or testimonials.
 import { esc } from "../md.js";
 import { GITHUB, NPM } from "../layout.js";
+import { POSTER, PIPELINE, ILLUSTRATIONS as IL } from "./art.js";
+import { ASSETS } from "../assets.js";
+import { highlight } from "../md.js";
 
 const ISSUES = GITHUB + "/issues";
 
-export const HOME_CSS = `
-.hero{padding:72px 0 40px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center}
-.hero h1{font-size:clamp(34px,5.2vw,58px);line-height:1.04;letter-spacing:-.035em;margin:14px 0 18px;text-wrap:balance}
-.hero p.sub{font-size:19px;color:var(--mut);max-width:34em;margin:0 0 26px}
-.ctas{display:flex;gap:10px;flex-wrap:wrap}
-.eyebrow{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:4px 12px;background:var(--card)}
-.hero .code{margin:0;box-shadow:var(--shadow)}
-@media (max-width:900px){.hero{grid-template-columns:minmax(0,1fr);padding-top:40px;gap:28px}}
-section.band{padding:56px 0;border-top:1px solid var(--line)}
-section.band h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.02em;margin:0 0 8px}
-section.band p.intro{color:var(--mut);margin:0 0 24px;max-width:46em}
-.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;counter-reset:s;margin:8px 0 0}
-.step{position:relative;padding:18px 22px 18px 18px;border:1px solid var(--line);background:var(--card);border-radius:14px;margin-right:22px}
-.step:last-child{margin-right:0}
-.step:not(:last-child)::after{content:"";position:absolute;right:-17px;top:50%;width:12px;height:12px;border-top:2px solid var(--mut);border-right:2px solid var(--mut);transform:translateY(-50%) rotate(45deg)}
-.step .n{font:600 12px ui-monospace,monospace;color:var(--acc)}
-.step h3{margin:4px 0 4px;font-size:16px}.step p{margin:0;color:var(--mut);font-size:14px}
-@media (max-width:860px){.flow{grid-template-columns:minmax(0,1fr)}.step{margin:0 0 22px}.step:not(:last-child)::after{right:auto;left:50%;top:auto;bottom:-17px;transform:translateX(-50%) rotate(135deg)}}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-@media (max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
-.check li,.cross li{list-style:none;padding:6px 0 6px 28px;position:relative}
-.check,.cross{padding:0;margin:0}
-.check li::before{content:"✓";position:absolute;left:4px;color:var(--acc);font-weight:700}
-.cross li::before{content:"–";position:absolute;left:6px;color:var(--warn);font-weight:700}
-.page{max-width:860px;margin:0 auto;padding:40px 20px 80px}
-.page h1{font-size:clamp(30px,4.4vw,44px);letter-spacing:-.025em;line-height:1.1;margin:0 0 12px}
-.price{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:6px 0}
-.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}
-@media (max-width:860px){.tiers{grid-template-columns:minmax(0,1fr)}}
-.tier{border:1px solid var(--line);border-radius:16px;padding:22px;background:var(--card);display:flex;flex-direction:column;gap:6px}
-.tier ul{padding-left:18px;margin:8px 0 14px;color:var(--mut);font-size:15px}
-.tier .btn{margin-top:auto;justify-content:center}
-.tier.dim{opacity:.85;border-style:dashed}
-details.faq{border:1px solid var(--line);border-radius:12px;padding:0 16px;margin:10px 0;background:var(--card)}
-details.faq summary{cursor:pointer;padding:14px 0;font-weight:600}
-details.faq[open] summary{border-bottom:1px solid var(--line);margin-bottom:6px}
-`;
+const codeBox = (label, lang, src) => `<div class="code"><div class="code-bar"><span>${label}</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>${highlight(src, lang)}</code></pre></div>`;
 
-const step = (n, t, d) => `<div class="step"><div class="n">0${n}</div><h3>${t}</h3><p>${d}</p></div>`;
+const STORY = [
+  { kicker: "01 · On-chain transfer", title: "The buyer pays your address. Directly.", body: "Any wallet, on Base or Arbitrum One. No processor sits in the middle and nothing is held in custody: USDC moves from the buyer to you, and the chain records an ERC-20 <code>Transfer</code> event.", points: ["Canonical USDC contracts only", "Works with any wallet or exchange withdrawal", "EIP-681 links and QR codes via <code>paymentURI()</code>"],
+    tab: "transfer log", lang: "json", code: `{
+  "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "topics": [
+    "0xddf252ad…3b3ef",
+    "0x…buyer",
+    "0x…your-address"
+  ],
+  "data": "0x…121eac0"
+}
+// canonical USDC on Base · 19000000 units = 19 USDC` },
+  { kicker: "02 · /v1/verify", title: "One call checks what actually matters.", body: "Your backend sends the transaction hash, your address and the price. PaidOnChain reads the receipt and confirms the transfer, the token contract, the recipient, the amount and the confirmation depth, with RPC failover if an endpoint misbehaves.", points: ["Fake tokens and reverted txs are rejected", "<code>safe</code> / <code>finalized</code> finality on L2s", "Invalid input and RPC failures are never billed"],
+    tab: "POST /v1/verify", lang: "js", code: `const res = await fetch(API + "/v1/verify", {
+  method: "POST",
+  headers: { authorization: "Bearer " + KEY },
+  body: JSON.stringify({
+    chain: "base", tx, to: PAY_TO,
+    min_amount: "19", order_id: "1042",
+  }),
+});
+// → { ok: true, paid: "19", confirmations: 12, … }` },
+  { kicker: "03 · Signed receipt", title: "A receipt you can check years later.", body: "Add an <code>order_id</code> and the answer comes back signed with Ed25519, bound to the chain, the transaction, the order and the time. Public keys are published as JWKS with a <code>kid</code> for rotation.", points: ["Signed bytes carry a domain prefix", "Failed checks are signed too, useful in disputes", "Self-hosters bring their own key"],
+    tab: "receipt", lang: "json", code: `{
+  "v": 1, "alg": "EdDSA", "kid": "poc-2026-12",
+  "payload": {
+    "chain": "base", "tx": "0xab…", "to": "0x22…",
+    "order_id": "1042", "ok": true, "paid": "19",
+    "confirmations": 12,
+    "checked_at": "2026-12-14T21:47:21Z"
+  },
+  "sig": "base64url…"
+}` },
+  { kicker: "04 · Offline check & fulfilment", title: "Verify offline. Fulfil exactly once.", body: "Anyone holding the public key can verify the receipt with zero dependencies. Your database enforces one payment per order with a unique <code>(chain, tx)</code>, then you deliver.", points: ["<code>checkVerifyReceipt()</code> runs in Node, Workers and browsers", "Receipts are evidence, not a lock", "The idempotent-fulfilment recipe covers the rest"],
+    tab: "fulfil.js", lang: "js", code: `import { checkVerifyReceipt } from "paidonchain";
+
+const r = await checkVerifyReceipt(receipt, {
+  keys: jwks, orderId: "1042", requireOk: true,
+});
+if (!r.valid) throw new Error(r.reason);
+
+await db.tx(async q => {          // one tx pays one order
+  await q.insert("payments", { chain, tx, order_id });
+  await q.update("orders", { id: "1042", paid: true });
+});` },
+];
+
+const FEATURES = [
+  ["zero", "Zero-dependency core", "One small ES module built on <code>fetch</code> and Web Crypto. Nothing to audit but our own code, and it runs everywhere JavaScript does."],
+  ["failover", "RPC failover", "Per-request timeouts, ordered fallbacks and strict response parsing. A failing RPC is an error, never \"paid\" or \"unpaid\"."],
+  ["replay", "Replay protection, done right", "A unique <code>(chain, tx)</code> in your database makes one transaction pay one order. The recipe shows the exact pattern."],
+  ["canonical", "Canonical USDC only", "Only the Circle-issued contract on each chain counts. Look-alike tokens named \"USDC\" produce <code>NO_TRANSFER</code>."],
+  ["receipts", "Ed25519 receipts", "Optional signed receipts bound to <code>order_id</code>, with JWKS key discovery and rotation through <code>kid</code>."],
+  ["selfhost", "Self-host in minutes", "Deploy the same Worker to your Cloudflare account, with your own domain, signing key and RPCs. MIT licensed."],
+];
 
 export function home() {
-  return `<style>${HOME_CSS}</style>
-<div class="wrap"><section class="hero">
-<div>
-<span class="eyebrow"><span class="pill live">Open source · MIT</span> Base &amp; Arbitrum USDC</span>
-<h1>Verify on-chain payments without a heavy gateway.</h1>
-<p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked for, in canonical USDC, with enough confirmations. Optional signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
-<div class="ctas"><a class="btn primary" href="/playground">Try the verifier</a><a class="btn" href="/docs">Read the docs</a><a class="btn" href="/docs/self-hosting">Self-host</a></div>
+  return `<section class="hero" aria-labelledby="hero-h">
+<div class="hero-bg" aria-hidden="true"></div>
+<div class="hero-stage" data-src="${ASSETS.hero}">
+${POSTER}
+<canvas aria-label="Animated illustration: USDC transfers on Base and Arbitrum One flow into a verifier that stamps an Ed25519 receipt" role="img"></canvas>
+<span class="hero-label" data-p="[-3.55,3.25,-1.2]"><i class="lb-b"></i>Base</span>
+<span class="hero-label" data-p="[-3.55,-3.25,-0.9]"><i class="lb-a"></i>Arbitrum One</span>
+<span class="hero-label" data-p="[0,1.95,0]">/v1/verify</span>
+<span class="hero-label" data-p="[4.35,-1.5,0.2]">Ed25519 receipt</span>
 </div>
-<div class="code"><div class="code-bar"><span>server.js</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>import { verifyPayment } from "paidonchain";
+<div class="hero-fade" aria-hidden="true"></div>
+<div class="wrap"><div class="copy">
+<span class="eyebrow"><span class="pill live">v0.2 · MIT</span> USDC on Base &amp; Arbitrum One</span>
+<h1 id="hero-h">Verify on-chain payments <span class="grad">without a heavy gateway.</span></h1>
+<p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in canonical USDC, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
+<div class="ctas"><a class="btn primary" href="/playground">Try the verifier <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="/docs">Read the docs</a><a class="btn ghost" href="/docs/self-hosting">Self-host</a></div>
+<div class="install"><span><b>$</b> npm install paidonchain</span></div>
+</div></div>
+<a class="scroll-cue" href="#how">How it works</a>
+</section>
 
-const r = await verifyPayment({
-  chain: "base", tx, to: PAY_TO, minAmount: "19" });
-if (r.ok) await markPaidOnce(order, tx); // unique tx in DB
-else console.log(r.code);  // PENDING, UNDERPAID, …</code></pre></div>
-</section></div>
-
-<section class="band"><div class="wrap">
-<h2>How it fits into a checkout</h2>
-<p class="intro">The buyer pays your address directly from any wallet. Your backend asks PaidOnChain to check the transaction, then fulfils the order exactly once.</p>
-<div class="flow" role="list">
-<div role="listitem">${step(1, "Transfer", "Buyer sends USDC on Base or Arbitrum to your address. No processor, no custody.")}</div>
-<div role="listitem">${step(2, "<code>/v1/verify</code>", "Your server submits the tx hash, your address and the price. Checks: status, token contract, recipient, amount, depth.")}</div>
-<div role="listitem">${step(3, "Signed receipt", "Optional: pass <code>order_id</code> and get an Ed25519-signed record of the result.")}</div>
-<div role="listitem">${step(4, "Order fulfilled", "Store the tx with a unique constraint, mark the order paid, deliver.")}</div>
+<section class="band" id="how" aria-labelledby="how-h"><div class="wrap">
+<div class="sec-head reveal"><span class="kicker">The pipeline</span><h2 id="how-h">From transfer to fulfilled order, in four honest steps.</h2><p>Each step is something you can inspect: a public log, one HTTPS call, a signature, and a database constraint you own.</p></div>
+<div class="story">
+<div class="story-steps">
+${STORY.map((s, i) => `<div class="sstep${i === 0 ? " on" : ""}"><div class="n">${s.kicker}</div><h3>${s.title}</h3><p>${s.body}</p><ul>${s.points.map(p => `<li>${p}</li>`).join("")}</ul><div class="mini">${codeBox(s.tab, s.lang, s.code)}</div></div>`).join("\n")}
+</div>
+<div class="story-visual" aria-hidden="true"><div class="sv-frame">
+<div class="sv-diagram">${PIPELINE}</div>
+<div class="sv-code"><div class="code-bar"><div class="sv-tabs">${STORY.map((s, i) => `<span${i === 0 ? ' class="on"' : ""}>${s.tab}</span>`).join("")}</div></div>
+${STORY.map((s, i) => `<div class="sv-panel${i === 0 ? " on" : ""}"><pre><code>${highlight(s.code, s.lang)}</code></pre></div>`).join("")}
+</div></div></div>
 </div>
 </div></section>
 
-<section class="band"><div class="wrap">
-<h2>What it guarantees, and what it doesn't</h2>
-<p class="intro">A narrow tool, stated plainly. Details in <a href="/docs/security">Security &amp; limits</a>.</p>
+<section class="band" aria-labelledby="feat-h"><div class="wrap">
+<div class="sec-head reveal"><span class="kicker">Built for developers</span><h2 id="feat-h">Small surface. Careful edges.</h2><p>Everything here is in the open-source code, with tests. Nothing is a promise we can't show you.</p></div>
+<div class="feat">
+${FEATURES.map(([k, t, d], i) => `<article class="fcard reveal"><div class="art">${IL[k]}</div><div class="body"><h3>${t}</h3><p>${d}</p></div></article>`).join("\n")}
+</div>
+</div></section>
+
+<section class="band" aria-labelledby="g-h"><div class="wrap">
+<div class="sec-head reveal"><span class="kicker">Honest scope</span><h2 id="g-h">What it guarantees, and what it doesn't.</h2><p>A narrow tool, stated plainly. Details in <a href="/docs/security">Security &amp; limits</a>.</p></div>
 <div class="two">
-<div class="card"><h3>Checked for you</h3><ul class="check">
+<div class="card reveal"><h3>Checked for you</h3><ul class="check">
 <li>The transaction exists on the chain you named and did not revert</li>
 <li>Only the canonical USDC contract counts, so fake "USDC" tokens are ignored</li>
 <li>Transfers to your address in the tx are summed against your minimum</li>
 <li>Confirmation depth, and optionally L2 <code>safe</code>/<code>finalized</code> status</li>
 <li>RPC timeouts, failover and malformed responses are errors, never "paid"</li>
 </ul></div>
-<div class="card"><h3>Your application's job</h3><ul class="cross">
+<div class="card reveal"><h3>Your application's job</h3><ul class="cross">
 <li>Refusing a tx that already paid another order (unique key in your DB)</li>
 <li>Matching a payment to an order (ask for the tx hash, or use unique amounts)</li>
 <li>Refunds, under- and over-payments: on-chain transfers have no chargebacks</li>
@@ -94,20 +129,23 @@ else console.log(r.code);  // PENDING, UNDERPAID, …</code></pre></div>
 </div>
 </div></section>
 
-<section class="band"><div class="wrap">
-<h2>Three ways to use it</h2>
+<section class="band" aria-labelledby="use-h"><div class="wrap">
+<div class="sec-head reveal"><span class="kicker">Three ways in</span><h2 id="use-h">Library, hosted API, or your own Worker.</h2></div>
 <div class="cards">
-<a class="card" href="/docs/library"><h3>Library <span class="pill live">free</span></h3><p>Zero-dependency npm package. Runs in Node, Workers, Deno, Bun and the browser against public or your own RPCs.</p></a>
-<a class="card" href="/docs/api"><h3>Hosted API <span class="pill live">100 free/month</span></h3><p>One HTTPS call, no RPC management. Prepaid USDC credits after the free allowance.</p></a>
-<a class="card" href="/docs/self-hosting"><h3>Self-hosted Worker <span class="pill live">MIT</span></h3><p>Deploy the same API to your own Cloudflare account, with your own signing key and domain.</p></a>
+<a class="card reveal" href="/docs/library"><span class="arrow" aria-hidden="true">→</span><h3>Library <span class="pill live">free</span></h3><p>Zero-dependency npm package. Runs in Node, Workers, Deno, Bun and the browser against public or your own RPCs.</p></a>
+<a class="card reveal" href="/docs/api"><span class="arrow" aria-hidden="true">→</span><h3>Hosted API <span class="pill live">100 free/month</span></h3><p>One HTTPS call, no RPC management, signed receipts. Prepaid USDC credits after the free allowance.</p></a>
+<a class="card reveal" href="/docs/self-hosting"><span class="arrow" aria-hidden="true">→</span><h3>Self-hosted Worker <span class="pill live">MIT</span></h3><p>Deploy the same API to your own Cloudflare account, with your own signing key and domain.</p></a>
 </div>
 </div></section>
 
 <section class="band"><div class="wrap">
-<h2>Status</h2>
-<p class="intro">PaidOnChain is new (first release November 2026) and maintained by one person with an AI assistant. It is early: there are no production case studies yet, and the hosted API comes with no SLA. The code is small enough to read in one sitting. Please <a href="${GITHUB}" rel="noopener">review it</a> and open an issue with anything you find.</p>
-<div class="ctas"><a class="btn" href="/roadmap">Roadmap</a><a class="btn" href="/changelog">Changelog</a><a class="btn" href="${ISSUES}" rel="noopener">Open an issue</a></div>
-</div></section>`;
+<div class="cta-band reveal">
+<h2>Early, open and small enough to read.</h2>
+<p>PaidOnChain is new (first release November 2026) and maintained by one person with an AI assistant. There are no production case studies yet, and the hosted API comes with no SLA. Please review the code and open an issue with anything you find.</p>
+<div class="ctas"><a class="btn primary" href="/docs/quickstart">Start with the quickstart</a><a class="btn" href="${GITHUB}" rel="noopener">View on GitHub</a><a class="btn ghost" href="/roadmap">Roadmap</a></div>
+</div>
+</div></section>
+<script type="module" src="${ASSETS.home}"></script>`;
 }
 
 export function docsIndex() {
@@ -157,30 +195,31 @@ PaidOnChain verifies that an on-chain transaction paid your address at least a g
 export function pricing(c) {
   const perCheck = (1 / c.CHECKS_PER_USDC).toString();
   const minChecks = Number(c.MIN_PURCHASE_USDC) * c.CHECKS_PER_USDC;
-  return `<style>${HOME_CSS}</style><div class="page">
+  return `<section class="page-head"><div class="wrap"><span class="eyebrow"><span class="pill live">Open core</span> MIT library and Worker</span>
 <h1>Pricing</h1>
 <p class="lead">Open core. The library and the Worker are MIT and free forever. The hosted API charges only for volume above a free allowance, paid in USDC.</p>
-<div class="tiers">
-<div class="tier"><span class="pill live">Available</span><h2 style="margin:6px 0 0;font-size:20px">Self-hosted</h2><div class="price">$0</div><ul>
+</div></section><div class="wrap"><div class="tiers">
+<div class="tier"><span class="pill live">Available</span><h2>Self-hosted</h2><div class="price">$0</div><ul>
 <li>MIT library and Cloudflare Worker</li><li>Unlimited verifications (your RPC limits apply)</li><li>Your own receipt signing key and domain</li><li>Community support via GitHub issues</li></ul>
 <a class="btn" href="/docs/self-hosting">Self-hosting guide</a></div>
-<div class="tier"><span class="pill live">Available</span><h2 style="margin:6px 0 0;font-size:20px">Hosted</h2><div class="price">${c.FREE_PER_MONTH} free / month</div><ul>
+<div class="tier feature"><span class="pill live">Available</span><h2>Hosted</h2><div class="price">${c.FREE_PER_MONTH} free / month</div><ul>
 <li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
-<div class="tier dim"><span class="pill planned">Planned, not available</span><h2 style="margin:6px 0 0;font-size:20px">Pro</h2><div class="price">Not priced yet</div><ul>
+<div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Pro</h2><div class="price">Not priced yet</div><ul>
 <li>Under consideration: optional server-side double-claim protection, webhooks, higher limits, priority support</li><li>Nothing to buy today: no checkout, no price, no commitments</li></ul>
 <a class="btn" href="${ISSUES}" rel="noopener">Tell us what you need</a></div>
-</div>
+</div></div>
+<div class="page"><article>
 <h2>How credits work</h2>
 <ol>
-<li>Send at least ${esc(c.MIN_PURCHASE_USDC)} USDC on Base or Arbitrum One to the treasury address <code style="overflow-wrap:anywhere">${esc(c.TREASURY)}</code>.</li>
+<li>Send at least ${esc(c.MIN_PURCHASE_USDC)} USDC on Base or Arbitrum One to the treasury address <code class="addr">${esc(c.TREASURY)}</code>.</li>
 <li>Call <code>POST /v1/credits</code> with your API key and <code>{"chain", "tx"}</code>. The payment is verified with the same code as <code>/v1/verify</code>, and each transaction can be redeemed only once.</li>
 <li>Credits are added at ${c.CHECKS_PER_USDC.toLocaleString("en-US")} verifications per USDC and used after the monthly free allowance.</li>
 </ol>
 <p>Credits are prepaid usage of a best-effort service run by an individual maintainer, not a deposit or a stored-value account. Unused credits aren't refunded, except where the law requires it. Credits don't expire while the hosted service runs. If the hosted service is ever wound down, we'll try to give reasonable advance notice on the <a href="/changelog">changelog</a> and GitHub, and you can keep verifying with the free library or a self-hosted Worker. See the <a href="/legal/terms">terms</a>.</p>
 <h2>Questions</h2>
 <p>See the <a href="/faq">FAQ</a> or <a href="/contact">contact us</a>.</p>
-</div>`;
+</article></div>`;
 }
 
 export const ROADMAP = `
@@ -246,6 +285,7 @@ Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`p
 
 ## Docs history
 
+- 2026-12-14: New website: 3D hero (three.js, with a static fallback), scroll-driven pipeline walkthrough, new design system, self-hosted fonts, stricter Content Security Policy, and a [third-party notices](/legal/third-party) page
 - 2026-12-13: Python (FastAPI) guide; fixed a double-processing race in the "detect incoming payments" loop
 - 2026-12-04: "Detect incoming USDC payments" guide and the docs index
 - 2026-11-25: First guides (Next.js, Telegram bot, Cloudflare Workers paywall, how verification works)
@@ -266,9 +306,9 @@ export const FAQ = [
 ];
 
 export function faqPage() {
-  return `<style>${HOME_CSS}</style><div class="page"><h1>FAQ</h1><p class="lead">Short answers. Longer ones are in the <a href="/docs">docs</a>.</p>
+  return `<section class="page-head"><div class="wrap"><h1>FAQ</h1><p class="lead">Short answers. Longer ones are in the <a href="/docs">docs</a>.</p></div></section><div class="page">
 ${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${a}</p></details>`).join("\n")}
-<p style="margin-top:28px">Didn't find your question? <a href="${ISSUES}" rel="noopener">Ask on GitHub</a>.</p></div>`;
+<p class="after-faq">Didn't find your question? <a href="${ISSUES}" rel="noopener">Ask on GitHub</a>.</p></div>`;
 }
 
 export const PRIVACY = `

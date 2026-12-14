@@ -2,7 +2,7 @@
 // docs match the code, and no secrets or out-of-scope references ship in the repo.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import W from "../worker/index.js";
@@ -10,6 +10,8 @@ import { PAGE_PATHS } from "../worker/site/index.js";
 import { LIB_SOURCES } from "../worker/lib-sources.js";
 import { buildLibSources, toLF } from "../scripts/build-lib.mjs";
 import { CHAINS } from "../src/index.js";
+import { ASSETS } from "../worker/site/assets.js";
+const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
 
 const env = { KV: { get: async () => null, put: async () => {} } };
 const get = async (p, accept = "text/html") => { const r = await W.fetch(new Request("https://site.test" + p, { headers: { accept } }), env); return { s: r.status, t: await r.text(), h: r.headers }; };
@@ -34,8 +36,9 @@ test("all internal links and anchors resolve", async () => {
   const extra = new Map();
   const bad = [];
   for (const [p, { t }] of pages) {
-    for (const [, href] of t.matchAll(/href="([^"]+)"/g)) {
+    for (const [, href] of t.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (/^(https?:|mailto:|data:)/.test(href)) continue;
+      if (href.startsWith("/assets/")) { if (!existsSync(join(PUBLIC, href))) bad.push(`${p} -> ${href} (missing static asset)`); continue; }
       const [path, hash] = href.split("#");
       const target = path === "" ? p : path;
       if (!pages.has(target)) {
@@ -96,4 +99,36 @@ test("repo hygiene: no private keys, secrets or out-of-scope references", () => 
   assert.deepEqual(hits, []);
   const gi = readFileSync(join(root, ".gitignore"), "utf8");
   assert.match(gi, /\.jwk/, ".gitignore excludes generated key files");
+});
+
+test("strict CSP: no inline scripts or styles anywhere in the pages", () => {
+  for (const [p, { t, h }] of pages) {
+    const csp = h.get("content-security-policy");
+    assert.match(csp, /script-src 'self';/, p); assert.match(csp, /style-src 'self';/, p); assert.match(csp, /frame-ancestors 'none'/, p);
+    assert.ok(!/unsafe-inline|unsafe-eval/.test(csp), p + " CSP");
+    assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/.test(t), p + " has an inline <script>");
+    assert.ok(!/<style[\s>]/.test(t) && !/\sstyle="/.test(t), p + " has inline styles");
+  }
+});
+test("static assets: manifest files exist, are hashed, budgets hold, licenses shipped", () => {
+  for (const [k, url] of Object.entries(ASSETS)) assert.ok(existsSync(join(PUBLIC, url)), k + " " + url);
+  for (const k of ["css", "app", "theme", "home", "playground", "hero"]) assert.match(ASSETS[k], /\.[0-9a-f]{10}\.(js|css)$/, k);
+  const size = k => statSync(join(PUBLIC, ASSETS[k])).size;
+  assert.ok(size("hero") < 600 * 1024, "hero bundle budget"); assert.ok(size("css") < 60 * 1024, "css budget");
+  assert.ok(size("app") + size("theme") < 12 * 1024, "site-wide JS budget");
+  assert.ok(statSync(join(PUBLIC, ASSETS.og)).size < 400 * 1024, "og image budget");
+  const notices = readFileSync(join(PUBLIC, "assets", "THIRD_PARTY_NOTICES.txt"), "utf8");
+  for (const s of ["three.js", "MIT", "SIL OPEN FONT LICENSE", "Inter", "JetBrains Mono"]) assert.ok(notices.toUpperCase().includes(s.toUpperCase()), s);
+  const tp = pages.get("/legal/third-party").t;
+  for (const s of ["three.js", "Inter", "JetBrains Mono", "SIL Open Font License 1.1", "zero third-party runtime dependencies"]) assert.ok(tp.includes(s), s);
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.ok(!pkg.dependencies && !pkg.devDependencies, "published package stays dependency-free");
+  assert.deepEqual(pkg.files, ["src", "README.md", "LICENSE"]);
+});
+
+test("public/ holds only hashed site assets; API paths always reach the Worker", () => {
+  const walk = d => readdirSync(d).flatMap(n => statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]);
+  for (const f of walk(PUBLIC).map(f => f.slice(PUBLIC.length).replace(/\\/g, "/"))) assert.ok(f === "/_headers" || f.startsWith("/assets/"), "unexpected public file " + f);
+  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(toml, /run_worker_first = \["\/v1\/\*", "\/\.well-known\/\*", "\/lib\/\*"\]/);
 });

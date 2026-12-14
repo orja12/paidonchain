@@ -6,3 +6,11 @@ workers_dev = true
 [[kv_namespaces]]
 binding = "KV"
 id = "afe30fe404a048278d283c34d8695d54"   # shared namespace; all keys prefixed "poc:"
+
+# Website static assets (CSS, JS, fonts, images) live only under public/assets/. Cloudflare serves a
+# request from assets only if a file with that exact path exists; everything else reaches the Worker.
+# The API, key discovery and served library always run the Worker first, even if a same-named file
+# were ever added to public/. Hashed file names are cached as immutable via public/_headers.
+[assets]
+directory = "./public"
+run_worker_first = ["/v1/*", "/.well-known/*", "/lib/*"]

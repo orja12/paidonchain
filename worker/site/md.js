@@ -6,6 +6,47 @@
 export const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const slugify = t => t.toLowerCase().replace(/<[^>]+>/g, "").replace(/[`*]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+// Minimal syntax highlighter (server-side, no dependencies). Text is escaped first; only token spans are added.
+const KW = {
+  js: "async await break case catch class const continue default delete do else export extends finally for from function if import in instanceof let new of return static super switch this throw try typeof var void while yield null true false undefined type interface",
+  python: "and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield",
+  bash: "if then else fi for do done in case esac export echo cd rm npm npx node git curl wrangler",
+  sql: "SELECT FROM WHERE INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE PRIMARY KEY UNIQUE NOT NULL DEFAULT TEXT INTEGER BEGIN COMMIT ROLLBACK FOR ON AND OR",
+};
+KW.ts = KW.js;
+const RULES = {
+  js: [["c", /\/\/[^\n]*|\/\*[\s\S]*?\*\//y], ["s", /`(?:\\[\s\S]|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/y], ["n", /\b(?:0x[0-9a-fA-F]+n?|\d[\d_]*(?:\.\d+)?n?)\b/y], ["w", /[A-Za-z_$][\w$]*/y]],
+  python: [["c", /#[^\n]*/y], ["s", /"""[\s\S]*?"""|'''[\s\S]*?'''|[rbf]?"(?:\\.|[^"\\\n])*"|[rbf]?'(?:\\.|[^'\\\n])*'/y], ["n", /\b(?:0x[0-9a-fA-F]+|\d[\d_]*(?:\.\d+)?)\b/y], ["w", /[A-Za-z_]\w*/y]],
+  bash: [["c", /(?<![^\s])#[^\n]*/y], ["s", /"(?:\\.|[^"\\])*"|'[^']*'/y], ["p", /(?<=\s)--?[A-Za-z][\w-]*/y], ["w", /[A-Za-z_][\w-]*/y]],
+  json: [["c", /\/\/[^\n]*/y], ["p", /"(?:\\.|[^"\\\n])*"(?=\s*:)/y], ["s", /"(?:\\.|[^"\\\n])*"/y], ["n", /-?\b\d+(?:\.\d+)?\b/y], ["k", /\b(?:true|false|null)\b/y]],
+  sql: [["c", /--[^\n]*/y], ["s", /'(?:''|[^'])*'/y], ["n", /\b\d+\b/y], ["w", /[A-Za-z_]\w*/y]],
+};
+RULES.ts = RULES.js;
+export function highlight(src, lang) {
+  const rules = RULES[lang];
+  if (!rules) return esc(src);
+  const kw = new Set((KW[lang] || "").split(" ")), ci = lang === "sql";
+  let out = "", i = 0, plain = "";
+  const flush = () => { if (plain) { out += esc(plain); plain = ""; } };
+  outer: while (i < src.length) {
+    for (const [t, re] of rules) {
+      re.lastIndex = i;
+      const m = re.exec(src);
+      if (!m || !m[0]) continue;
+      const v = m[0];
+      if (t === "w") {
+        const isKw = kw.has(ci ? v.toUpperCase() : v);
+        const isFn = !isKw && /^\s*\(/.test(src.slice(i + v.length, i + v.length + 3));
+        if (isKw || isFn) { flush(); out += `<span class="tk-${isKw ? "k" : "f"}">${esc(v)}</span>`; } else plain += v;
+      } else { flush(); out += `<span class="tk-${t}">${esc(v)}</span>`; }
+      i += v.length; continue outer;
+    }
+    plain += src[i++];
+  }
+  flush();
+  return out;
+}
+
 export function inline(s) {
   const codes = [];
   let out = esc(s).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
@@ -29,7 +70,7 @@ export function md(src, { toc } = {}) {
       const buf = []; i++;
       while (i < lines.length && !lines[i].startsWith("```")) buf.push(lines[i++]);
       i++;
-      out.push(`<div class="code"><div class="code-bar"><span>${esc(lang || "text")}</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>${esc(buf.join("\n"))}</code></pre></div>`);
+      out.push(`<div class="code"><div class="code-bar"><span>${esc(lang || "text")}</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>${highlight(buf.join("\n"), lang)}</code></pre></div>`);
       continue;
     }
     if (/^#{1,3} /.test(l)) {

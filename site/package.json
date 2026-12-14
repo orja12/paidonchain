@@ -1,0 +1,13 @@
+{
+  "name": "paidonchain-site-build",
+  "private": true,
+  "description": "Build tooling for the PaidOnChain website only. Not part of the published npm package.",
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": {
+    "three": "0.170.0",
+    "esbuild": "0.24.0",
+    "@fontsource-variable/inter": "5.1.0",
+    "@fontsource-variable/jetbrains-mono": "5.1.0"
+  }
+}
