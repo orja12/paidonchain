@@ -19,7 +19,7 @@ export const CHAINS = {
   arbitrum: {
     id: 42161, name: "Arbitrum One",
     rpc: "https://arb1.arbitrum.io/rpc",
-    rpcs: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"],
+    rpcs: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"],
     usdc: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", usdcDecimals: 6,
     explorer: "https://arbiscan.io/tx/",
   },

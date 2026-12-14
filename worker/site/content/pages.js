@@ -229,6 +229,7 @@ Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`p
 - \`GET /.well-known/paidonchain-keys.json\` (JWKS) for receipt verification and key rotation
 - Library: \`checkVerifyReceipt\`, \`signReceipt\`, \`canonicalize\`, \`fromUnits\`, \`PaidOnChainError\`, TypeScript declarations
 - Library: \`finality\` option (\`latest\`, \`safe\`, \`finalized\`), \`timeoutMs\`, and \`rpc\` as a list with failover; fallback public RPCs for both chains
+- A third public Arbitrum One fallback RPC (\`arbitrum.drpc.org\`) to reduce intermittent rate-limit errors
 - Results include \`tx\`, \`chain\`, \`blockNumber\`, \`overpaid\` and \`senders\`
 - API: \`request_id\` and \`x-request-id\` on every response, \`x-paidonchain-api-version\` header, \`BODY_TOO_LARGE\`, \`BAD_ORDER_ID\`, \`BAD_FINALITY\`, \`BAD_CONFIRMATIONS\` errors, JSON 404 for unknown API routes
 - New docs site: playground, API reference, receipts, self-hosting, security and limits, recipes, pricing and legal pages
