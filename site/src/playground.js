@@ -78,7 +78,7 @@ const FIND = {
     const mint = c.tokens[token].address;
     const sigs = await rpc(url, "getSignaturesForAddress", [mint, { limit: 25, commitment: "finalized" }]);
     for (const s of sigs.filter(x => !x.err).slice(0, 12)) {
-      const t = await rpc(url, "getTransaction", [s.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" }]);
+      const t = await rpc(url, "getTransaction", [s.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "finalized" }]);
       if (!t || t.meta?.err) continue;
       const pre = t.meta.preTokenBalances || [], post = t.meta.postTokenBalances || [];
       for (const p of post.filter(x => x.mint === mint)) {

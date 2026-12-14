@@ -67,7 +67,12 @@ export async function verifySolana({ tx, to, want, dec, mint, finality, minConf,
   const confirmations = s.confirmationStatus === "finalized" ? null : (Number.isInteger(s.confirmations) ? s.confirmations : 0);
   if (level < SOL_LEVEL[need]) return { ok: false, code: need === "finalized" ? "NOT_FINAL" : "PENDING", reason: `Status is ${s.confirmationStatus || "processed"}; waiting for ${need}.`, confirmations, ...base };
   if (minConf && confirmations !== null && confirmations < minConf) return { ok: false, code: "PENDING", reason: `${confirmations}/${minConf} confirmations`, confirmations, ...base };
-  const t = await rpcCall(urls, "getTransaction", [tx, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: need }], fetchImpl, timeout);
+  // Ask for the newest transaction format; fall back for RPC nodes that don't know version 1 yet.
+  const getTx = v => rpcCall(urls, "getTransaction", [tx, { encoding: "jsonParsed", maxSupportedTransactionVersion: v, commitment: need }], fetchImpl, timeout);
+  let t;
+  try { t = await getTx(1); } catch (e) {
+    if (e && e.code === "RPC_ERROR" && /version|maxSupportedTransactionVersion|invalid param/i.test(e.message)) t = await getTx(0); else throw e;
+  }
   if (t == null) return { ok: false, code: "PENDING", reason: `Transaction not yet available at ${need} commitment.`, confirmations, ...base };
   const m = t.meta;
   if (!m || typeof m !== "object") throw new PaidOnChainError("RPC_BAD_RESPONSE", "Transaction has no meta");

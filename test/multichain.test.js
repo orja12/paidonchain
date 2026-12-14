@@ -118,6 +118,22 @@ test("Solana: SPL USDC credited to the merchant owner; finalized by default", as
   await code(verifyPayment({ chain: "solana", tx: SOL_TX, to: "0x" + "22".repeat(20), minAmount: "1", fetch: solMock(fin) }), "BAD_TO");
 });
 
+test("Solana: requests v1 transactions, falls back to v0 for older RPC nodes", async () => {
+  const fin = { slot: 1, confirmations: null, err: null, confirmationStatus: "finalized" };
+  const seen = [];
+  const old = async (url, opts) => {
+    const b = JSON.parse(opts.body);
+    if (b.method === "getTransaction") {
+      seen.push(b.params[1].maxSupportedTransactionVersion);
+      if (b.params[1].maxSupportedTransactionVersion > 0) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Invalid params: unknown maxSupportedTransactionVersion" } }));
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: solTx() }));
+    }
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: [fin] } }));
+  };
+  const r = await verifyPayment({ chain: "solana", tx: SOL_TX, to: MERCHANT, minAmount: "21", fetch: old, rpc: "https://sol.example" });
+  assert.equal(r.ok, true); assert.deepEqual(seen, [1, 0]);
+});
+
 // ---------- Tron (fixture: real USDT transfer 082d1660…a4c0, block 88871458)
 const TRON_TX = "082d1660c6ce836bbadbdde1d4d829b17b306bec99bd643b50b15cabd8bea4c0";
 const TRON_TO = tronAddr("29228e5d382b7a2c2a0dbc05e6d6507f4dbb3bbe");

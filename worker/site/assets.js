@@ -5,7 +5,7 @@ export const ASSETS = {
  "theme": "/assets/theme.0bf97b3b60.js",
  "app": "/assets/app.6d087efd05.js",
  "home": "/assets/home.bdfea2f7b4.js",
- "playground": "/assets/playground.cd31f10658.js",
+ "playground": "/assets/playground.e09ad7d22d.js",
  "hero": "/assets/hero.5cf3a62fb5.js",
  "chains": "/assets/chains.2aced3d850.js",
  "calculator": "/assets/calculator.5f86171c74.js",
