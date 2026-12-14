@@ -10,9 +10,6 @@ export const MORE_DOCS = [
 npm install paidonchain
 \`\`\`
 
-> [!NOTE]
-> Signed receipts, \`finality\`, RPC failover and the TypeScript types are in **v0.2.0**, which is in review and not yet published to npm. \`npm install paidonchain\` currently installs v0.1.0 (\`verifyPayment\` and \`paymentURI\` only). See the [changelog](/changelog).
-
 ES module, zero runtime dependencies, MIT. Ships TypeScript declarations (\`src/index.d.ts\`). \`verifyPayment\` needs \`fetch\` (Node 18+, Workers, Deno, Bun, browsers); receipt functions need Ed25519 in Web Crypto (Node 20+ and the other runtimes).
 
 ## verifyPayment(options)
