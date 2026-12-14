@@ -1,5 +1,5 @@
 // PaidOnChain hosted API + docs site (Cloudflare Worker). Billing runs on PaidOnChain itself.
-import { verifyPayment, paymentURI, PaidOnChainError, CHAINS, signReceipt, publicJwkFrom } from "../src/index.js";
+import { verifyPayment, paymentURI, PaidOnChainError, CHAINS, signReceipt, publicJwkFrom, listChains, NOT_SUPPORTED } from "../src/index.js";
 import { route as siteRoute, notFound, PAGE_PATHS } from "./site/index.js";
 import { LIB_SOURCES } from "./lib-sources.js";
 
@@ -7,7 +7,8 @@ export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receive
 export const FREE_PER_MONTH = 100;
 export const CHECKS_PER_USDC = 1000;     // 0.001 USDC per check
 export const MIN_PURCHASE_USDC = "5";
-export const API_VERSION = "2026-12-14";
+export const API_VERSION = "2026-12-15";
+export const CREDIT_CHAINS = ["base", "arbitrum"]; // credits are bought with native USDC on these chains
 const KEYS_PER_IP_PER_DAY = 3;
 const MAX_BODY_BYTES = 16 * 1024;
 const P = "poc:"; // KV key prefix
@@ -91,12 +92,18 @@ async function publishedKeys(env) {
   }
   return keys;
 }
+/** Optional private RPCs per chain: env RPC_BASE="https://a,https://b" (tried before the public defaults). */
+export function rpcFor(env, chain) {
+  const own = String(env?.["RPC_" + String(chain).toUpperCase().replace(/[^A-Z0-9]/g, "_")] || "").split(",").map(s => s.trim()).filter(u => /^https:\/\//.test(u));
+  return own.length ? [...own, ...CHAINS[chain].rpcs] : undefined;
+}
 async function buildReceipt(env, origin, { chain, tx, to, minAmount, orderId, r }) {
   const s = await getSigner(env);
   if (!s) return { receipt: null, receipt_error: "SIGNING_DISABLED" };
   const payload = {
     iss: String(env.RECEIPT_ISSUER || origin),
-    chain, tx: String(tx).toLowerCase(), to: String(to).toLowerCase(), min_amount: String(minAmount), order_id: orderId,
+    chain, tx: CHAINS[chain]?.family === "evm" || CHAINS[chain]?.family === "tron" || CHAINS[chain]?.family === "bitcoin" ? String(tx).toLowerCase() : String(tx),
+    to: CHAINS[chain]?.family === "evm" ? String(to).toLowerCase() : String(to), min_amount: String(minAmount), order_id: orderId, token: r.token ?? "USDC",
     ok: !!r.ok, code: r.ok ? null : r.code, paid: r.paid ?? null,
     confirmations: Number.isSafeInteger(r.confirmations) ? r.confirmations : null,
     block_number: Number.isSafeInteger(r.blockNumber) ? r.blockNumber : null,
@@ -124,6 +131,9 @@ export default {
     }
 
     // ---- API ----
+    if (req.method === "GET" && path === "/v1/chains") {
+      return json({ ok: true, api_version: API_VERSION, chains: listChains(), not_supported: NOT_SUPPORTED, request_id: rid }, 200, rid);
+    }
     if (req.method === "GET" && path === "/v1/health") {
       const s = await getSigner(env).catch(() => null);
       return json({ ok: true, api_version: API_VERSION, chains: Object.keys(CHAINS), treasury: TREASURY, receipts: { enabled: !!s, kid: s?.kid ?? null } }, 200, rid);
@@ -154,17 +164,17 @@ export default {
           orderId = typeof b.order_id === "number" && Number.isSafeInteger(b.order_id) ? String(b.order_id) : b.order_id;
           if (typeof orderId !== "string" || !ORDER_ID.test(orderId)) return err("BAD_ORDER_ID", "order_id must be 1-128 printable ASCII characters (not billed)", 400, rid);
         }
-        const minConf = b.min_confirmations ?? 3;
-        if (!Number.isInteger(Number(minConf))) return err("BAD_CONFIRMATIONS", "min_confirmations must be an integer (not billed)", 400, rid);
+        const minConf = b.min_confirmations;
+        if (minConf != null && !Number.isInteger(Number(minConf))) return err("BAD_CONFIRMATIONS", "min_confirmations must be an integer (not billed)", 400, rid);
         const spent = consume(acct);
         if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402, rid);
         const chain = b.chain ?? "base", minAmount = b.min_amount ?? b.minAmount;
         try {
           if (!CHAINS[chain]) throw new PaidOnChainError("BAD_CHAIN", `Unsupported chain "${chain}". Supported: ${Object.keys(CHAINS).join(", ")}`);
           const r = await verifyPayment({
-            chain, tx: b.tx, to: b.to, minAmount,
-            minConfirmations: Math.min(Math.max(Number(minConf), 1), 64),
-            finality: b.finality ?? "latest",
+            chain, tx: b.tx, to: b.to, minAmount, token: b.token ?? undefined, decimals: b.decimals ?? undefined, allowBridged: b.allow_bridged === true,
+            minConfirmations: minConf == null ? undefined : Math.min(Math.max(Number(minConf), CHAINS[chain].family === "solana" ? 0 : 1), 64),
+            finality: b.finality ?? undefined, rpc: rpcFor(env, chain),
           });
           acct.total = (acct.total || 0) + 1; await saveAccount(env, acct);
           const out = { ...r, billed: spent, usage: usage(acct), request_id: rid };
@@ -182,10 +192,11 @@ export default {
         const { body: b, error } = await readJson(req);
         if (error) return err(error[0], error[1], error[2], rid);
         const chain = String(b.chain || "base"), tx = String(b.tx || "").toLowerCase();
+        if (!CREDIT_CHAINS.includes(chain)) return err("BAD_CHAIN", `Credits are bought with USDC on ${CREDIT_CHAINS.join(" or ")}.`, 400, rid);
         const lock = P + "credit-tx:" + chain + ":" + tx;
         if (await env.KV.get(lock)) return err("TX_USED", "This transaction was already redeemed for credits.", 409, rid);
         let r;
-        try { r = await verifyPayment({ chain, tx, to: TREASURY, minAmount: MIN_PURCHASE_USDC }); }
+        try { r = await verifyPayment({ chain, tx, to: TREASURY, minAmount: MIN_PURCHASE_USDC, token: "USDC", rpc: rpcFor(env, chain) }); }
         catch (e) { return err(e.code || "INTERNAL", e.message, e.code?.startsWith("RPC") ? 502 : 400, rid); }
         if (!r.ok) return json({ ...r, hint: r.code === "UNDERPAID" ? `Minimum purchase is ${MIN_PURCHASE_USDC} USDC.` : undefined, request_id: rid }, 402, rid);
         const add = Math.floor(Number(r.paid) * CHECKS_PER_USDC);
@@ -195,7 +206,7 @@ export default {
       }
 
       if (req.method === "GET" && path === "/v1/payment-uri") {
-        try { return json({ ok: true, uri: paymentURI({ chain: url.searchParams.get("chain") || "base", to: url.searchParams.get("to"), amount: url.searchParams.get("amount") || undefined }), request_id: rid }, 200, rid); }
+        try { return json({ ok: true, uri: paymentURI({ chain: url.searchParams.get("chain") || "base", to: url.searchParams.get("to"), amount: url.searchParams.get("amount") || undefined, token: url.searchParams.get("token") || undefined, allowBridged: url.searchParams.get("allow_bridged") === "true" }), request_id: rid }, 200, rid); }
         catch (e) { return err(e.code || "BAD_REQUEST", e.message, 400, rid); }
       }
       return err("NOT_FOUND", "No such API route. See /docs/api", 404, rid);

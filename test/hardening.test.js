@@ -26,7 +26,7 @@ test("unit conversion is exact", () => {
   assert.throws(() => toUnits("1", 37), e => e.code === "BAD_DECIMALS"); assert.throws(() => toUnits("1" + "0".repeat(31), 6), e => e.code === "BAD_AMOUNT");
 });
 test("input validation codes", async () => {
-  await code(verifyPayment({ ...base, chain: "solana", fetch: std() }), "BAD_CHAIN");
+  await code(verifyPayment({ ...base, chain: "dogecoin", fetch: std() }), "BAD_CHAIN");
   await code(verifyPayment({ ...base, to: "0x12", fetch: std() }), "BAD_TO");
   await code(verifyPayment({ ...base, minAmount: "0", fetch: std() }), "BAD_AMOUNT");
   await code(verifyPayment({ ...base, finality: "instant", fetch: std() }), "BAD_FINALITY");
@@ -107,5 +107,5 @@ test("failover: next RPC is tried on error; first good answer wins", async () =>
 test("chains: canonical USDC contracts and ids are unchanged", () => {
   assert.equal(CHAINS.base.id, 8453); assert.equal(CHAINS.base.usdc, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913");
   assert.equal(CHAINS.arbitrum.id, 42161); assert.equal(CHAINS.arbitrum.usdc, "0xaf88d065e77c8cC2239327C5EDb3A432268e5831");
-  for (const c of Object.values(CHAINS)) { assert.equal(c.usdcDecimals, 6); assert.equal(c.rpc, c.rpcs[0]); }
+  for (const c of Object.values(CHAINS)) { assert.equal(c.rpc, c.rpcs[0]); if (c.usdc) assert.equal(c.usdcDecimals, 6); }
 });

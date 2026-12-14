@@ -10,7 +10,7 @@ export const NPM = "https://www.npmjs.com/package/paidonchain";
 
 export const DOCS_NAV = [
   { title: "Get started", items: [["Overview", "/docs"], ["Quickstart", "/docs/quickstart"], ["Playground", "/playground"]] },
-  { title: "Reference", items: [["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Library (npm)", "/docs/library"], ["Chains & tokens", "/docs/chains"]] },
+  { title: "Reference", items: [["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Library (npm)", "/docs/library"], ["Chains & tokens", "/docs/chains"], ["Chain directory", "/chains"]] },
   { title: "Operate", items: [["Self-hosting", "/docs/self-hosting"], ["Security & limits", "/docs/security"]] },
   { title: "Recipes", items: [["Idempotent fulfillment", "/docs/idempotent-order-fulfillment"], ["Checkout link + polling", "/docs/checkout-link-and-polling"], ["Node / TypeScript backend", "/docs/node-typescript-backend"], ["Python backend", "/docs/verify-usdc-payment-python"], ["Next.js on Base", "/docs/accept-usdc-nextjs-base"], ["Digital downloads (Workers)", "/docs/cloudflare-workers-usdc-paywall"], ["Telegram bot", "/docs/telegram-bot-usdc-payments"], ["Detect incoming payments", "/docs/detect-incoming-usdc-payments"], ["How verification works", "/docs/how-to-verify-usdc-payment"]] },
 ];
@@ -25,7 +25,7 @@ function header(path) {
   return `<a class="skip" href="#content">Skip to content</a>
 <header class="top"><div class="in">
 <a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-h")}<span>PaidOnChain</span></a>
-<nav class="main" id="mainnav" aria-label="Main">${link("/docs", "Docs")}${link("/docs/api", "API")}${link("/playground", "Playground")}${link("/pricing", "Pricing")}${link("/changelog", "Changelog")}</nav>
+<nav class="main" id="mainnav" aria-label="Main">${link("/docs", "Docs")}${link("/docs/api", "API")}${link("/chains", "Chains")}${link("/playground", "Playground")}${link("/pricing", "Pricing")}${link("/changelog", "Changelog")}</nav>
 <span class="spacer"></span>
 <a class="icon-btn" href="${GITHUB}" aria-label="PaidOnChain on GitHub" rel="noopener">${GH}</a>
 <button class="icon-btn" id="theme" type="button" aria-label="Toggle theme"></button>
@@ -36,11 +36,11 @@ function header(path) {
 function footer() {
   const col = (t, links) => `<div><h4>${t}</h4>${links.map(([l, h]) => `<a href="${h}"${/^https?:/.test(h) ? ' rel="noopener"' : ""}>${l}</a>`).join("")}</div>`;
   return `<footer class="bottom"><div class="foot">
-<div class="brand"><a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-f")}<span>PaidOnChain</span></a><p>Verify USDC payments on Base and Arbitrum One. Non-custodial, open source, zero runtime dependencies.</p></div>
-${col("Product", [["Overview", "/"], ["Playground", "/playground"], ["Pricing", "/pricing"], ["Roadmap", "/roadmap"], ["Changelog", "/changelog"]])}
-${col("Developers", [["Docs", "/docs"], ["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Self-hosting", "/docs/self-hosting"], ["npm package", NPM]])}
+<div class="brand"><a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-f")}<span>PaidOnChain</span></a><p>Verify stablecoin payments on every major chain. Non-custodial, open source, zero runtime dependencies.</p></div>
+${col("Product", [["Overview", "/"], ["Chains", "/chains"], ["Playground", "/playground"], ["Pricing", "/pricing"], ["Compare", "/compare"], ["Changelog", "/changelog"]])}
+${col("Developers", [["Docs", "/docs"], ["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Self-hosting", "/docs/self-hosting"], ["Use cases", "/use-cases/saas"], ["npm package", NPM]])}
 ${col("Trust", [["Security & limits", "/docs/security"], ["FAQ", "/faq"], ["Privacy", "/legal/privacy"], ["Terms", "/legal/terms"], ["License (MIT)", "/legal/license"], ["Third-party notices", "/legal/third-party"]])}
-${col("Community", [["GitHub", GITHUB], ["Issues", GITHUB + "/issues"], ["Contact", "/contact"]])}
+${col("Community", [["GitHub", GITHUB], ["Issues", GITHUB + "/issues"], ["Roadmap", "/roadmap"], ["Contact", "/contact"]])}
 </div><p class="fine">PaidOnChain verifies payments; it never holds funds. Open source under the MIT license. Not financial, legal or tax advice.</p></footer>`;
 }
 
@@ -51,7 +51,7 @@ export function layout({ title, desc, path, body, noindex = false }) {
 <link rel="canonical" href="${ORIGIN}${path}">${noindex ? '<meta name="robots" content="noindex">' : ""}
 <meta name="google-site-verification" content="If7w0aQpztlZIafLmAhRgHqRGwtSgjyGRg53bMRwB5o">
 <meta property="og:type" content="website"><meta property="og:site_name" content="PaidOnChain"><meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${ORIGIN}${path}">
-<meta property="og:image" content="${ORIGIN}${ASSETS.og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="PaidOnChain: USDC transfers on Base and Arbitrum One verified into a signed Ed25519 receipt">
+<meta property="og:image" content="${ORIGIN}${ASSETS.og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="PaidOnChain: stablecoin transfers from many chains verified into a signed Ed25519 receipt">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${ORIGIN}${ASSETS.og}">
 <meta name="theme-color" content="#07090c" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)">
 <link rel="icon" href="${ASSETS.icon}" type="image/svg+xml">

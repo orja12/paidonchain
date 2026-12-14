@@ -1,25 +1,46 @@
-// Playground: in-browser verification (public RPCs) and the offline receipt verifier.
-import { verifyPayment, checkVerifyReceipt, signReceipt, publicJwkFrom, CHAINS, TRANSFER_TOPIC, fromUnits, PaidOnChainError } from "/lib/paidonchain.js";
+// Playground: in-browser verification on any registry chain (public RPCs), optional hosted API, offline receipt verifier.
+import { verifyPayment, checkVerifyReceipt, signReceipt, publicJwkFrom, REGISTRY, TRANSFER_TOPIC, fromUnits, tronHexToAddress } from "/lib/paidonchain.js";
 const $ = id => document.getElementById(id);
 const show = (p, kind, msg, data) => { $(p + "-dot").className = "dot " + kind; $(p + "-status").textContent = msg; $(p + "-out").textContent = data === undefined ? "" : JSON.stringify(data, null, 2); };
 
+const PLACE = { evm: ["0x… (66 characters)", "0x… your receiving address"], solana: ["transaction signature (base58)", "your wallet address (owner, not the token account)"], tron: ["64-character txid", "T… your Tron address"], bitcoin: ["64-character txid", "bc1… / 1… / 3… your address"] };
+function tokenList(c) {
+  const t = Object.entries(c.tokens || {}).map(([sym, x]) => ({ sym, label: sym + (x.kind === "bridged" ? " (bridged)" : ""), dec: x.decimals }));
+  if (c.native) t.push({ sym: "native", label: c.native.symbol + " (native coin)", dec: c.native.decimals });
+  return t;
+}
+function syncChain() {
+  const k = $("v-chain").value, c = REGISTRY[k], sel = $("v-token"), prev = sel.value;
+  sel.textContent = "";
+  for (const t of tokenList(c)) { const o = document.createElement("option"); o.value = t.sym; o.textContent = t.label; sel.append(o); }
+  const want = [prev, c.defaultToken, "USDC", "USDT"].find(x => x && [...sel.options].some(o => o.value === x));
+  if (want) sel.value = want;
+  const ph = PLACE[c.family]; $("v-tx").placeholder = ph[0]; $("v-to").placeholder = ph[1];
+  $("v-minc-h").textContent = "(default " + c.confirmations + ")";
+  $("v-fin").options[1].disabled = c.family !== "evm";
+}
+$("v-chain").addEventListener("change", syncChain); syncChain();
+
 $("vf").addEventListener("submit", async e => {
   e.preventDefault();
-  const chain = $("v-chain").value, tx = $("v-tx").value.trim(), to = $("v-to").value.trim(), minAmount = $("v-min").value.trim();
-  const minConfirmations = parseInt($("v-minc").value, 10) || 3, finality = $("v-fin").value;
-  const key = $("v-key").value.trim(), order = $("v-order").value.trim();
+  const chain = $("v-chain").value, token = $("v-token").value, tx = $("v-tx").value.trim(), to = $("v-to").value.trim(), minAmount = $("v-min").value.trim();
+  const mc = $("v-minc").value.trim(), minConfirmations = mc === "" ? undefined : parseInt(mc, 10), finality = $("v-fin").value;
+  const allowBridged = $("v-bridged").checked, key = $("v-key").value.trim(), order = $("v-order").value.trim();
+  const sym = token === "native" ? REGISTRY[chain].native.symbol : token;
   $("v-go").disabled = true; show("v", "wait", "Checking…");
   try {
     if (key) {
-      const body = { chain, tx, to, min_amount: minAmount, min_confirmations: minConfirmations, finality };
+      const body = { chain, token, tx, to, min_amount: minAmount, finality };
+      if (minConfirmations !== undefined) body.min_confirmations = minConfirmations;
+      if (allowBridged) body.allow_bridged = true;
       if (order) body.order_id = order;
       const res = await fetch("/v1/verify", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await res.json();
       show("v", j.ok ? "ok" : "bad", j.ok ? "Paid (hosted API)" : (j.code || "Error") + " (HTTP " + res.status + ")", j);
       if (j.receipt) { $("r-receipt").value = JSON.stringify(j.receipt, null, 2); $("r-order").value = order; $("r-demo-note").hidden = true; }
     } else {
-      const r = await verifyPayment({ chain, tx, to, minAmount, minConfirmations, finality });
-      show("v", r.ok ? "ok" : "bad", r.ok ? "Paid: " + r.paid + " USDC, " + r.confirmations + " confirmations" : r.code + ": " + (r.reason || ""), r);
+      const r = await verifyPayment({ chain, token, tx, to, minAmount, minConfirmations, finality, allowBridged });
+      show("v", r.ok ? "ok" : "bad", r.ok ? "Paid: " + r.paid + " " + sym + ", " + r.confirmations + " confirmations" : r.code + ": " + (r.reason || ""), r);
     }
   } catch (err) {
     show("v", "bad", (err && err.code) || "Error", { code: err && err.code, message: String(err && err.message || err) });
@@ -30,19 +51,73 @@ async function rpc(url, method, params) {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
 }
+async function get(url) { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.headers.get("content-type")?.includes("json") ? r.json() : r.text(); }
+
+// Each finder returns { tx, to, amount, where } for a real, already-confirmed transfer.
+const FIND = {
+  async evm(url, c, token) {
+    const head = parseInt(await rpc(url, "eth_blockNumber", []), 16), back = c.confirmations + 2;
+    if (token === "native") {
+      for (let h = head - back; h > head - back - 6; h--) {
+        const b = await rpc(url, "eth_getBlockByNumber", ["0x" + h.toString(16), true]);
+        const t = (b.transactions || []).find(x => x.to && x.input === "0x" && BigInt(x.value) > 10n ** 12n);
+        if (t) return { tx: t.hash, to: t.to, amount: fromUnits(BigInt(t.value), c.native.decimals), where: "block " + h };
+      }
+      throw new Error("no plain native transfer in recent blocks");
+    }
+    const tk = c.tokens[token];
+    for (const span of [20, 400]) {
+      const logs = await rpc(url, "eth_getLogs", [{ address: tk.address, topics: [TRANSFER_TOPIC], fromBlock: "0x" + (head - back - span).toString(16), toBlock: "0x" + (head - back).toString(16) }]);
+      const l = logs.reverse().find(x => x.topics.length === 3 && BigInt(x.data) >= 10n ** BigInt(Math.max(0, tk.decimals - 3)));
+      if (l) return { tx: l.transactionHash, to: "0x" + l.topics[2].slice(26), amount: fromUnits(BigInt(l.data), tk.decimals), where: "block " + parseInt(l.blockNumber, 16) };
+    }
+    throw new Error("no transfer in range");
+  },
+  async solana(url, c, token) {
+    if (token === "native") throw new Error("native SOL demo is not available; paste a signature instead");
+    const mint = c.tokens[token].address;
+    const sigs = await rpc(url, "getSignaturesForAddress", [mint, { limit: 25, commitment: "finalized" }]);
+    for (const s of sigs.filter(x => !x.err).slice(0, 12)) {
+      const t = await rpc(url, "getTransaction", [s.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" }]);
+      if (!t || t.meta?.err) continue;
+      const pre = t.meta.preTokenBalances || [], post = t.meta.postTokenBalances || [];
+      for (const p of post.filter(x => x.mint === mint)) {
+        const before = pre.find(x => x.accountIndex === p.accountIndex && x.mint === mint);
+        const d = BigInt(p.uiTokenAmount.amount) - BigInt(before ? before.uiTokenAmount.amount : "0");
+        if (d >= 10000n && p.owner) return { tx: s.signature, to: p.owner, amount: fromUnits(d, p.uiTokenAmount.decimals), where: "slot " + t.slot };
+      }
+    }
+    throw new Error("no incoming transfer in the latest transactions");
+  },
+  async tron(base, c, token) {
+    if (token === "native") throw new Error("native TRX demo is not available; paste a txid instead");
+    const j = await get(base + "/v1/contracts/" + c.tokens[token].address + "/events?event_name=Transfer&only_confirmed=true&limit=20");
+    const ev = (j.data || []).find(e => e.result && BigInt(e.result.value || 0) >= 10000n);
+    if (!ev) throw new Error("no confirmed transfer returned");
+    return { tx: ev.transaction_id, to: await tronHexToAddress(ev.result.to), amount: fromUnits(BigInt(ev.result.value), c.tokens[token].decimals), where: "block " + ev.block_number };
+  },
+  async bitcoin(base, c) {
+    const tip = parseInt(await get(base + "/blocks/tip/height"), 10), h = tip - c.confirmations - 1;
+    const hash = String(await get(base + "/block-height/" + h)).trim();
+    const txs = await get(base + "/block/" + hash + "/txs");
+    for (const t of txs.slice(1)) {
+      const o = t.vout.find(v => v.scriptpubkey_address && v.value >= 10000);
+      if (o) return { tx: t.txid, to: o.scriptpubkey_address, amount: fromUnits(BigInt(o.value), 8), where: "block " + h };
+    }
+    throw new Error("no suitable output in block");
+  },
+};
+
 $("v-demo").addEventListener("click", async () => {
-  const c = CHAINS[$("v-chain").value]; show("v", "wait", "Looking for a recent USDC transfer…");
+  const k = $("v-chain").value, c = REGISTRY[k], token = $("v-token").value;
+  show("v", "wait", "Looking for a recent real transfer on " + c.name + "…");
   let lastErr;
   for (const url of c.rpcs) {
     try {
-      const head = parseInt(await rpc(url, "eth_blockNumber", []), 16);
-      const from = "0x" + (head - 30).toString(16), toB = "0x" + (head - 10).toString(16);
-      const logs = await rpc(url, "eth_getLogs", [{ address: c.usdc, topics: [TRANSFER_TOPIC], fromBlock: from, toBlock: toB }]);
-      const l = logs.find(x => x.topics.length === 3 && BigInt(x.data) >= 1000n);
-      if (!l) throw new Error("no transfer in range");
-      $("v-tx").value = l.transactionHash; $("v-to").value = "0x" + l.topics[2].slice(26);
-      $("v-min").value = fromUnits(BigInt(l.data), 6);
-      show("v", "", "Demo data loaded: a real transfer from block " + parseInt(l.blockNumber, 16) + ". Press Verify.");
+      const f = await FIND[c.family](url, c, token);
+      $("v-tx").value = f.tx; $("v-to").value = f.to; $("v-min").value = f.amount;
+      if (c.tokens?.[token]?.kind === "bridged") $("v-bridged").checked = true;
+      show("v", "", "Demo data loaded: a real transfer from " + f.where + ". Press Verify.");
       return;
     } catch (e) { lastErr = e; }
   }

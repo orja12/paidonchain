@@ -1,54 +1,102 @@
 // Type declarations for paidonchain. Zero runtime dependencies.
 
-export type ChainName = "base" | "arbitrum";
+/** Built-in chain keys. Any other string is accepted at runtime only for EVM chains with a custom `rpc`. */
+export type ChainName =
+  | "ethereum" | "base" | "arbitrum" | "optimism" | "polygon" | "avalanche" | "bnb" | "celo" | "linea" | "zksync"
+  | "unichain" | "worldchain" | "ink" | "sonic" | "sei" | "hyperevm" | "monad" | "plasma" | "cronos" | "kaia"
+  | "xdc" | "xlayer" | "plume" | "morph" | "solana" | "tron" | "bitcoin"
+  | "ethereum-sepolia" | "base-sepolia" | "arbitrum-sepolia";
+export type ChainFamily = "evm" | "solana" | "tron" | "bitcoin";
 export type Finality = "latest" | "safe" | "finalized";
+export type TokenKind = "native" | "bridged";
 
-export interface ChainInfo {
-  id: number; name: string; rpc: string; rpcs: string[];
-  usdc: string; usdcDecimals: number; explorer: string;
+export interface TokenInfo { address: string; decimals: number; kind: TokenKind; issuer?: string; note?: string }
+export interface RegistryChain {
+  family: ChainFamily; id?: number; name: string; testnet?: boolean;
+  native: { symbol: string; decimals: number };
+  confirmations: number; finality?: Finality; finalityNote?: string; defaultToken?: string;
+  rpcs: string[]; explorer: string; tokens: Record<string, TokenInfo>;
 }
+export interface ChainInfo extends RegistryChain {
+  key: string;
+  /** First RPC (compatibility with 0.2). */
+  rpc: string;
+  /** Canonical USDC address and decimals where the chain has issuer-native USDC (compatibility with 0.2). */
+  usdc?: string; usdcDecimals?: number;
+}
+export const REGISTRY: Record<ChainName, RegistryChain>;
 export const CHAINS: Record<ChainName, ChainInfo>;
+export const NOT_SUPPORTED: Array<{ name: string; reason: string }>;
 export const TRANSFER_TOPIC: string;
 
 export type PaidOnChainErrorCode =
   | "BAD_CHAIN" | "BAD_TX" | "BAD_TO" | "BAD_TOKEN" | "BAD_AMOUNT" | "BAD_DECIMALS" | "BAD_FINALITY"
-  | "BAD_CONFIRMATIONS" | "BAD_RPC" | "NO_FETCH" | "RPC_HTTP" | "RPC_ERROR" | "RPC_TIMEOUT" | "RPC_BAD_RESPONSE";
+  | "BAD_CONFIRMATIONS" | "BAD_RPC" | "BRIDGED_TOKEN" | "UNSUPPORTED" | "NO_FETCH"
+  | "RPC_HTTP" | "RPC_ERROR" | "RPC_TIMEOUT" | "RPC_BAD_RESPONSE";
 export class PaidOnChainError extends Error {
   constructor(code: PaidOnChainErrorCode | string, message: string);
   code: PaidOnChainErrorCode | string;
 }
 
 export interface VerifyOptions {
-  chain?: ChainName | string;
+  /** Default "base". */
+  chain?: ChainName | (string & {});
   tx: string;
   to: string;
   minAmount: string | number;
+  /** Default: the chain's `confirmations`. */
   minConfirmations?: number;
+  /** EVM: block tag. Solana: commitment ("finalized" vs confirmed). Tron: "finalized" = solidified block. */
   finality?: Finality;
-  /** Custom token address. `decimals` is required for any non-canonical token. */
+  /** "USDC" (default; "native" on Bitcoin), "USDT", "EURC", "DAI", "native", or a contract/mint address. */
   token?: string;
+  /** Required for token addresses that are not in the registry. */
   decimals?: number;
-  /** One RPC URL or a failover list. Defaults to the chain's public RPCs. */
+  /** Accept bridged/pegged tokens (e.g. Binance-Peg USDT, USDC.e). Default false. */
+  allowBridged?: boolean;
+  /** One RPC URL / API base or a failover list. Defaults to the chain's public endpoints. */
   rpc?: string | string[];
   timeoutMs?: number;
   fetch?: typeof fetch;
 }
 
 export type VerifyFailureCode = "NOT_FOUND" | "FAILED_TX" | "PENDING" | "NOT_FINAL" | "NO_TRANSFER" | "UNDERPAID";
-export interface VerifySuccess {
-  ok: true; paid: string; overpaid: boolean; from: string; senders: string[];
-  confirmations: number; blockNumber: number; tx: string; chain: string;
+interface VerifyBase {
+  tx: string; chain: string;
+  /** Token symbol or address that was checked ("native" for the chain's coin). */
+  token?: string;
+  /** null on Solana once finalized. */
+  confirmations?: number | null;
+  /** EVM, Tron and Bitcoin. */
+  blockNumber?: number;
+  /** Solana. */
+  slot?: number;
 }
-export interface VerifyFailure {
-  ok: false; code: VerifyFailureCode; reason: string; tx: string; chain: string;
-  paid?: string; confirmations?: number; blockNumber?: number;
+export interface VerifySuccess extends VerifyBase {
+  ok: true; paid: string; overpaid: boolean; from: string | null; senders: string[];
+}
+export interface VerifyFailure extends VerifyBase {
+  ok: false; code: VerifyFailureCode; reason: string; paid?: string;
 }
 export type VerifyResult = VerifySuccess | VerifyFailure;
 
 export function verifyPayment(options: VerifyOptions): Promise<VerifyResult>;
-export function paymentURI(options: { chain?: ChainName; to: string; amount?: string | number }): string;
+/** EIP-681 (EVM), Solana Pay (Solana) or BIP-21 (Bitcoin). Throws UNSUPPORTED on Tron. */
+export function paymentURI(options: { chain?: ChainName | (string & {}); to: string; amount?: string | number; token?: string; allowBridged?: boolean }): string;
+export function resolveToken(chain: ChainInfo, token?: string, decimals?: number, allowBridged?: boolean): { symbol: string; address: string | null; decimals: number; kind: TokenKind | "custom"; issuer: string | null };
+export interface ChainSummary {
+  key: string; name: string; family: ChainFamily; chainId: number | null; testnet: boolean;
+  confirmations: number | null; finality: Finality; finalityNote: string | null;
+  native: { symbol: string; decimals: number }; explorer: string;
+  tokens: Array<{ symbol: string; address: string; decimals: number; kind: TokenKind; issuer?: string; note: string | null }>;
+}
+export function listChains(): ChainSummary[];
 export function toUnits(amount: string | number, decimals?: number): bigint;
 export function fromUnits(units: bigint | number | string, decimals?: number): string;
+/** Validate a Tron base58check address; returns the 20-byte hex body or null. */
+export function tronAddressToHex(address: string): Promise<string | null>;
+/** Convert a 20-byte hex address to a Tron base58check address, or null. */
+export function tronHexToAddress(hex: string): Promise<string | null>;
 
 // ---- signed receipts ----
 export const RECEIPT_VERSION: 1;
@@ -61,6 +109,8 @@ export interface ReceiptPayload {
 /** Payload issued by the PaidOnChain API (fields may be added in later versions). */
 export interface VerifyReceiptPayload extends ReceiptPayload {
   iss: string; chain: string; tx: string; to: string; min_amount: string; order_id: string;
+  /** Present on receipts issued from API version 2026-12-15; older receipts omit it. */
+  token: string;
   ok: boolean; code: string | null; paid: string | null; confirmations: number | null; block_number: number | null;
   checked_at: string; kid: string; v: 1;
 }

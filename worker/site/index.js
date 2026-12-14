@@ -7,11 +7,14 @@ import { MORE_DOCS } from "./content/docs2.js";
 import { home, docsIndex, pricing, faqPage, ROADMAP, CHANGELOG, PRIVACY, TERMS, LICENSE_PAGE, CONTACT } from "./content/pages.js";
 import { THIRD_PARTY } from "./content/third-party.js";
 import { playground } from "./content/playground.js";
+import { chainsDoc, chainsDirectory, chainLanding, CHAIN_KEYS } from "./content/chains.js";
+import { comparePage, compareIndex, COMPARE_PATHS, USE_CASES, USE_CASE_PATHS } from "./content/compare.js";
+import { ASSETS } from "./assets.js";
 
 // Every markdown docs page, keyed by path.
 export const DOC_PAGES = [
   ...CORE_DOCS,
-  ...MORE_DOCS,
+  ...MORE_DOCS.map(d => d.path === "/docs/chains" ? { ...d, desc: "Every supported chain and token: issuer-verified contract addresses, decimals, default confirmations and RPCs.", body: chainsDoc() } : d),
   ...GUIDES.map(g => ({ path: "/docs/" + g.slug, title: g.title, desc: g.desc, body: g.body })),
 ];
 const DOC_MAP = new Map(DOC_PAGES.map(d => [d.path, d]));
@@ -24,7 +27,9 @@ const PROSE = { "/roadmap": ["Roadmap", "What's next for PaidOnChain: planned wo
   "/legal/third-party": ["Third-party notices", "Open-source fonts and libraries used by the PaidOnChain website, with their licenses.", THIRD_PARTY],
   "/contact": ["Contact", "How to reach the PaidOnChain maintainers: GitHub issues and security advisories.", CONTACT] };
 
-export const PAGE_PATHS = ["/", "/playground", "/docs", ...DOC_PAGES.map(d => d.path), "/pricing", "/faq", ...Object.keys(PROSE)];
+const CHAIN_PATHS = ["/chains", ...CHAIN_KEYS.map(k => "/chains/" + k)];
+export const PAGE_PATHS = ["/", "/playground", "/docs", ...DOC_PAGES.map(d => d.path), "/pricing", "/faq", ...CHAIN_PATHS, ...COMPARE_PATHS, ...USE_CASE_PATHS, ...Object.keys(PROSE)];
+const prose = (path, { title, desc, body }) => layout({ title, desc, path, body: `<div class="page prose"><article>${md(body)}</article></div>` });
 
 function docPage(path, title, desc, body) {
   const toc = [];
@@ -36,13 +41,18 @@ function docPage(path, title, desc, body) {
 
 export function route(path, ctx) {
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
-  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify USDC payments on Base and Arbitrum", desc: "Verify on-chain USDC payments without a heavy gateway. Open-source library, hosted API and optional Ed25519-signed receipts. Non-custodial.", path, body: home() }) };
+  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify stablecoin payments on every major chain", desc: "Verify USDC, USDT and EURC payments on Ethereum, Base, Solana, Tron and 20+ more chains. Open-source library, hosted API, Ed25519-signed receipts. Non-custodial, flat pricing.", path, body: home() }) };
   if (path === "/playground") return { status: 200, html: layout({ title: "Playground", desc: "Verify a real USDC transfer in your browser and check signed receipts offline with Web Crypto.", path, body: playground() }) };
   if (path === "/docs") return { status: 200, html: docPage(path, "Documentation", "PaidOnChain documentation: quickstart, API reference, signed receipts, self-hosting, security and recipes.", docsIndex()) };
   const d = DOC_MAP.get(path);
   if (d) return { status: 200, html: docPage(path, d.title, d.desc, d.body) };
   if (path === "/pricing") return { status: 200, html: layout({ title: "Pricing", desc: "Free MIT self-hosting; hosted API with 100 free verifications per month and prepaid USDC credits.", path, body: pricing(ctx) }) };
   if (path === "/faq") return { status: 200, html: layout({ title: "FAQ", desc: "Common questions about PaidOnChain: custody, tokens, double claims, receipts, confirmations.", path, body: faqPage() }) };
+  if (path === "/chains") return { status: 200, html: layout({ title: "Chain & token directory", desc: "Every network and stablecoin PaidOnChain verifies: EVM chains, Solana, Tron and Bitcoin, with contract addresses and live RPC health.", path, body: chainsDirectory() + `<script type="module" src="${ASSETS.chains}"></script>` }) };
+  if (path.startsWith("/chains/")) { const p = chainLanding(path.slice(8)); if (p) return { status: 200, html: prose(path, p) }; }
+  if (path === "/compare") return { status: 200, html: prose(path, compareIndex()) };
+  if (path.startsWith("/compare/")) { const p = comparePage(path.slice(9)); if (p) return { status: 200, html: prose(path, p) }; }
+  if (path.startsWith("/use-cases/") && USE_CASES[path.slice(11)]) return { status: 200, html: prose(path, USE_CASES[path.slice(11)]) };
   if (PROSE[path]) {
     const [title, desc, body] = PROSE[path];
     return { status: 200, html: layout({ title, desc, path, body: `<div class="page prose"><article>${md(body)}</article></div>` }) };

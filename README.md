@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/paidonchain)](https://www.npmjs.com/package/paidonchain)
 
-**Verify on-chain USDC payments in one call, without a heavy gateway.** Zero runtime dependencies, MIT, non-custodial: buyers pay your address directly, and PaidOnChain only *reads* the chain. Optional Ed25519-signed receipts give you a verifiable record per order.
+**Verify on-chain stablecoin payments in one call, on any major chain, without a heavy gateway.** Zero runtime dependencies, MIT, non-custodial: buyers pay your address directly, and PaidOnChain only *reads* the chain. Optional Ed25519-signed receipts give you a verifiable record per order.
 
 Docs, API reference and a browser playground: **https://paidonchain.alrudaini-omar.workers.dev**
 
@@ -13,20 +13,24 @@ npm install paidonchain
 ```js
 import { verifyPayment } from "paidonchain";
 
-const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress", minAmount: "19" });
+const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress", minAmount: "19" }); // USDC on Base (default)
+await verifyPayment({ chain: "ethereum", token: "USDT", tx: "0x…", to: "0xYou", minAmount: "250" });
+await verifyPayment({ chain: "solana", token: "USDC", tx: "5h…", to: "YourWallet…", minAmount: "19" });
+await verifyPayment({ chain: "tron", token: "USDT", tx: "082d…", to: "TYou…", minAmount: "19" });
+await verifyPayment({ chain: "bitcoin", tx: "…", to: "bc1q…", minAmount: "0.0005" });
 // { ok: true, paid: "19", overpaid: false, from: "0x…", senders: [...], confirmations: 7, blockNumber: … }
 // or { ok: false, code: "NOT_FOUND" | "PENDING" | "NOT_FINAL" | "FAILED_TX" | "NO_TRANSFER" | "UNDERPAID", reason }
 ```
 
 ## What it checks
 
-- The transaction exists on that chain and did not revert.
-- Only `Transfer` events from the **canonical USDC contract** count, so fake "USDC" tokens are ignored. Events must have the ERC-20 shape.
+- The transaction exists on that chain and did not revert or fail.
+- Only transfers of the **issuer's own contract or mint** count (Circle, Tether, Sky), so look-alike tokens are ignored. Bridged/pegged versions (Binance-Peg USDT, USDC.e, USDT0) are rejected with `BRIDGED_TOKEN` unless you pass `allowBridged: true`.
 - Transfers to your address in the tx are summed and compared against `minAmount`, with exact integer math.
-- Confirmation depth (default 3), and optionally L2 `safe` / `finalized` status.
+- Confirmation depth (per-chain default: 3 on Base/Arbitrum, 12 on Ethereum, 19 on Tron, 2 on Bitcoin), optional `safe` / `finalized` status (Solana commitment, Tron solidified blocks).
 - RPC timeouts, failover across endpoints and strict response parsing. RPC problems throw typed `RPC_*` errors and are never reported as "paid" or "unpaid".
 
-Supported: USDC on **Base** (8453) and **Arbitrum One** (42161). Other EVM chains and tokens work via `rpc` + `token` + `decimals` (decimals are required for non-canonical tokens). Runs on Node 18+ (Node 20+ for receipts), Cloudflare Workers, Deno, Bun and browsers.
+Supported (v0.3): **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), **Solana**, **Tron** and **Bitcoin**, plus Ethereum/Base/Arbitrum Sepolia. Tokens: USDC, USDT, EURC, DAI and native coins where the issuer deploys them; every address is listed with its source in the [chain directory](https://paidonchain.alrudaini-omar.workers.dev/chains). Any other token works with its address and `decimals`. Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and browsers.
 
 ## Hosted API
 

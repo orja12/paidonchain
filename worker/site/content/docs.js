@@ -2,7 +2,7 @@
 const API = "https://paidonchain.alrudaini-omar.workers.dev";
 
 export const CORE_DOCS = [
-{ path: "/docs/quickstart", title: "Quickstart", desc: "Verify a USDC payment on Base or Arbitrum in one call, with the free MIT library or the hosted API.", body: `
+{ path: "/docs/quickstart", title: "Quickstart", desc: "Verify a stablecoin payment on any major chain in one call, with the free MIT library or the hosted API.", body: `
 # Quickstart
 
 PaidOnChain answers one question: **did this transaction really pay this address at least this much USDC?** It reads the chain and never touches funds. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
@@ -64,11 +64,14 @@ Verify that a transaction paid at least \`min_amount\` USDC to \`to\`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| \`chain\` | string | no | \`base\` (default) or \`arbitrum\` |
+| \`chain\` | string | no | any key from [the chain directory](/chains), e.g. \`base\` (default), \`ethereum\`, \`solana\`, \`tron\`, \`bitcoin\`, \`base-sepolia\` |
+| \`token\` | string | no | \`USDC\` (default; BTC on Bitcoin), \`USDT\`, \`EURC\`, \`DAI\`, \`native\`, or a contract/mint address |
+| \`allow_bridged\` | boolean | no | accept bridged/pegged tokens (e.g. Binance-Peg USDT, USDC.e). Default \`false\` |
+| \`decimals\` | integer | no | required only for custom token addresses |
 | \`tx\` | string | yes | \`0x\` + 64 hex characters |
 | \`to\` | string | yes | your receiving address |
 | \`min_amount\` | string | yes | decimal USDC, up to 6 decimals, e.g. \`"19.5"\` (\`minAmount\` also accepted) |
-| \`min_confirmations\` | integer | no | default 3; values outside 1-64 are clamped |
+| \`min_confirmations\` | integer | no | default per chain (3 on Base/Arbitrum, 12 on Ethereum; see [chains](/docs/chains)); values outside 1-64 are clamped |
 | \`finality\` | string | no | \`latest\` (default), \`safe\` or \`finalized\`: also require the block to be at or below the chain's tagged block |
 | \`order_id\` | string | no | 1-128 printable ASCII characters. When present, the response includes a signed receipt |
 
@@ -129,7 +132,8 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | HTTP | code | When |
 |---|---|---|
 | 400 | \`BAD_REQUEST\` | body is not a JSON object |
-| 400 | \`BAD_TX\`, \`BAD_TO\`, \`BAD_AMOUNT\`, \`BAD_CHAIN\`, \`BAD_FINALITY\`, \`BAD_CONFIRMATIONS\`, \`BAD_ORDER_ID\` | invalid field |
+| 400 | \`BAD_TX\`, \`BAD_TO\`, \`BAD_AMOUNT\`, \`BAD_CHAIN\`, \`BAD_TOKEN\`, \`BAD_DECIMALS\`, \`BAD_FINALITY\`, \`BAD_CONFIRMATIONS\`, \`BAD_ORDER_ID\`, \`UNSUPPORTED\` | invalid field |
+| 400 | \`BRIDGED_TOKEN\` | the token is a bridged/pegged representation; pass \`allow_bridged: true\` to accept it |
 | 401 | \`UNAUTHORIZED\` | missing or unknown API key |
 | 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
 | 404 | \`NOT_FOUND\` | unknown route |
@@ -144,10 +148,11 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | Method & path | Auth | Purpose |
 |---|---|---|
 | \`GET /v1/health\` | no | status, supported chains, receipt signing status and key id |
+| \`GET /v1/chains\` | no | every chain and token with addresses, decimals, defaults and status |
 | \`POST /v1/keys\` | no | create an API key (3 per network per day) |
 | \`GET /v1/usage\` | key | this month's usage and credits |
 | \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
-| \`GET /v1/payment-uri?to=…&amount=…&chain=…\` | key | EIP-681 wallet link for a USDC transfer |
+| \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
 
 ## Limits

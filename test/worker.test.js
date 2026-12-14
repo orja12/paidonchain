@@ -49,7 +49,7 @@ test("key creation rate limit per IP", async () => {
   assert.equal((await call("POST", "/v1/keys", { ip: "9.9.9.9" }))[0], 429);
 });
 test("site pages render", async () => {
-  const [s, home] = await call("GET", "/"); assert.equal(s, 200); assert.match(home, /verify USDC payments/i);
+  const [s, home] = await call("GET", "/"); assert.equal(s, 200); assert.match(home, /verify stablecoin payments/i);
   for (const d of DOC_PAGES) { const [sd, p] = await call("GET", d.path); assert.equal(sd, 200, d.path); assert.ok(p.includes("<h1"), d.path); assert.ok(!p.includes("```"), d.path + " unrendered fence"); }
   assert.equal((await call("GET", "/docs/nope"))[0], 404);
   const [ss, sm] = await call("GET", "/sitemap.xml"); assert.equal(ss, 200); assert.equal((sm.match(/<loc>/g) || []).length, PAGE_PATHS.length);

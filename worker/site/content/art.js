@@ -40,14 +40,14 @@ export const PIPELINE = `<svg class="dg" data-s="0" viewBox="0 0 640 230" role="
 <path class="flow rail-b f0" d="M4 40 C 24 40, 26 92, 44 104"/><path class="flow rail-a f0" d="M4 188 C 24 188, 26 136, 44 124"/>
 <path class="link" d="M162 114 H 194"/><path class="link" d="M312 114 H 344"/><path class="link" d="M462 114 H 494"/>
 <path class="flow f0" d="M162 114 H 194"/><path class="flow f1" d="M312 114 H 344"/><path class="flow f2" d="M462 114 H 494"/>
-${node(0, 44, "Transfer", "Base · Arbitrum", `<circle cx="18" cy="18" r="16"/><path d="M18 9v18M23 13.5c-1-1.6-3-2.5-5-2.5-2.8 0-4.6 1.4-4.6 3.4 0 4.6 9.6 2.4 9.6 7 0 2-2 3.6-5 3.6-2.2 0-4.2-1-5.2-2.6"/>`)}
+${node(0, 44, "Transfer", "EVM · SOL · TRX · BTC", `<circle cx="18" cy="18" r="16"/><path d="M18 9v18M23 13.5c-1-1.6-3-2.5-5-2.5-2.8 0-4.6 1.4-4.6 3.4 0 4.6 9.6 2.4 9.6 7 0 2-2 3.6-5 3.6-2.2 0-4.2-1-5.2-2.6"/>`)}
 ${node(1, 194, "/v1/verify", "status · token · amount", `<circle cx="16" cy="16" r="11"/><path d="M24 24l9 9M11.5 16l3.2 3.2L21 12.8"/>`)}
 ${node(2, 344, "Signed receipt", "Ed25519 · kid", `<circle cx="18" cy="18" r="16"/><circle cx="18" cy="18" r="11" stroke-dasharray="2 3"/><path d="M12.5 18.5l3.6 3.6 7.4-7.6"/>`)}
 <circle class="seal-ring" cx="403" cy="114" r="68"/>
 ${node(3, 494, "Fulfilled", "unique (chain, tx)", `<path d="M4 10l14-7 14 7v16l-14 7-14-7z"/><path d="M4 10l14 7 14-7M18 17v16"/>`)}
 <g class="ok"><circle cx="606" cy="62" r="13" fill="var(--acc)"/><path d="M600 62l4 4 8-8" stroke="var(--acc-ink)" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
-<text x="8" y="28" class="lbl lbl-b">base</text>
-<text x="8" y="210" class="lbl lbl-a">arbitrum</text>
+<text x="8" y="28" class="lbl lbl-b">evm</text>
+<text x="8" y="210" class="lbl lbl-a">sol · trx · btc</text>
 </svg>`;
 
 // Feature illustrations (viewBox 320x180).

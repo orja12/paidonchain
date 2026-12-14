@@ -84,7 +84,7 @@ test("validation errors are structured and not billed", async () => {
     [{ ...body, order_id: "" }, 400, "BAD_ORDER_ID"], [{ ...body, order_id: "x".repeat(129) }, 400, "BAD_ORDER_ID"],
     [{ ...body, order_id: "tab\there" }, 400, "BAD_ORDER_ID"], [{ ...body, order_id: { a: 1 } }, 400, "BAD_ORDER_ID"],
     [{ ...body, min_confirmations: "abc" }, 400, "BAD_CONFIRMATIONS"], [{ ...body, finality: "now" }, 400, "BAD_FINALITY"],
-    [{ ...body, chain: "solana" }, 400, "BAD_CHAIN"], [{ ...body, tx: "0x12" }, 400, "BAD_TX"], [{ ...body, min_amount: "-1" }, 400, "BAD_AMOUNT"],
+    [{ ...body, chain: "dogecoin" }, 400, "BAD_CHAIN"], [{ ...body, tx: "0x12" }, 400, "BAD_TX"], [{ ...body, min_amount: "-1" }, 400, "BAD_AMOUNT"],
   ];
   for (const [b, st, c] of cases) { const r = await call(plain, "POST", "/v1/verify", { body: b, key }); assert.equal(r.s, st, c); assert.equal(r.j.code, c); assert.equal(r.j.ok, false); assert.match(r.j.request_id, /^req_/); }
   assert.equal((await call(plain, "POST", "/v1/verify", { raw: "[1,2]", key })).j.code, "BAD_REQUEST");
@@ -105,4 +105,27 @@ test("routing: unknown API route is JSON 404, OPTIONS is 204, HTML 404 for brows
   const h = await W.fetch(new Request("https://api.test/nope", { headers: { accept: "text/html" } }), plain);
   assert.equal(h.status, 404); assert.match(await h.text(), /Page not found/); assert.match(h.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   const unauth = await call(plain, "POST", "/v1/verify", { body }); assert.equal(unauth.s, 401); assert.equal(unauth.j.code, "UNAUTHORIZED");
+});
+
+test("v0.3: /v1/chains lists the registry; token, bridged and RPC_<CHAIN> handling on /v1/verify", async () => {
+  const c = await call(plain, "GET", "/v1/chains");
+  assert.equal(c.s, 200); assert.equal(c.j.ok, true);
+  const keys = c.j.chains.map(x => x.key);
+  for (const k of ["ethereum", "base", "arbitrum", "solana", "tron", "bitcoin", "base-sepolia"]) assert.ok(keys.includes(k), k);
+  assert.ok(Array.isArray(c.j.not_supported));
+  const key = await newKey(plain);
+  const br = await call(plain, "POST", "/v1/verify", { body: { chain: "bnb", token: "USDT", tx: TX, to: SELLER, min_amount: "1" }, key });
+  assert.equal(br.s, 400); assert.equal(br.j.code, "BRIDGED_TOKEN");
+  const bt = await call(plain, "POST", "/v1/verify", { body: { chain: "base", token: "NOPE", tx: TX, to: SELLER, min_amount: "1" }, key });
+  assert.equal(bt.s, 400); assert.equal(bt.j.code, "BAD_TOKEN");
+  // RPC_BASE override is tried first
+  const seen = []; const prev = globalThis.fetch;
+  globalThis.fetch = async (u, o) => { seen.push(String(u)); return prev(u, o); };
+  try {
+    const env = { ...mkEnv(), RPC_BASE: "https://private.example/rpc" };
+    const k2 = await newKey(env);
+    const ok = await call(env, "POST", "/v1/verify", { body: { ...body, token: "USDC" }, key: k2 });
+    assert.equal(ok.j.ok, true); assert.equal(ok.j.token, "USDC");
+    assert.equal(seen[0], "https://private.example/rpc");
+  } finally { globalThis.fetch = prev; }
 });

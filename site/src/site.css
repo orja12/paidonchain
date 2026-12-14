@@ -314,6 +314,8 @@ details.faq[open] summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 @media (max-width:520px){.row2{grid-template-columns:minmax(0,1fr)}}
 label{display:grid;gap:6px;font-size:13.5px;font-weight:600;color:var(--ink2)}
 label small{font-weight:400;color:var(--mut)}
+label.chk{display:flex;align-items:center;gap:9px;font-weight:500;cursor:pointer}
+label.chk input{width:18px;min-height:18px;height:18px;padding:0;accent-color:var(--acc);flex:none}
 input,select,textarea{font:14px var(--mono);width:100%;padding:11px 12px;border:1px solid var(--line2);border-radius:11px;background:var(--bg);color:var(--ink);min-height:46px;transition:border-color .15s,box-shadow .15s}
 textarea{min-height:150px;resize:vertical;line-height:1.5}
 textarea.short{min-height:96px}
@@ -349,3 +351,46 @@ td code{overflow-wrap:normal}
 
 .scroll-cue:hover{color:var(--ink)}
 @media (max-width:760px){section.band{padding:64px 0}.sec-head{margin-bottom:28px}.hero .copy{padding-top:40px}.cta-band{padding:40px 22px}}
+
+/* ---------- chain directory ---------- */
+.dir{padding-top:26px;padding-bottom:80px}
+.dir-tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.dir-tools input{flex:1 1 260px;max-width:420px;font-family:var(--font)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:12px;overflow:hidden;flex-wrap:wrap}
+.seg button{font:600 13.5px var(--font);padding:10px 13px;border:0;background:var(--surface);color:var(--mut);cursor:pointer;min-height:44px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--acc-soft);color:var(--acc)}
+@media (max-width:560px){.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.seg button{border-left:0!important;border-top:1px solid var(--line)}.seg button:nth-child(-n+3){border-top:0}.seg button:not(:nth-child(3n+1)){border-left:1px solid var(--line)!important}}
+.legend{color:var(--mut);font-size:13.5px;margin:0 0 18px}
+.chain-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.chain-card{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:16px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.chain-card header{display:flex;align-items:center;gap:10px}
+.chain-card h3{margin:0;font-size:16.5px;flex:1}.chain-card h3 a{color:var(--ink);text-decoration:none}.chain-card h3 a:hover{color:var(--acc)}
+.dotc{width:10px;height:10px;border-radius:3px;flex:none;background:var(--base)}.dotc.fam-solana{background:#9b6bff}.dotc.fam-tron{background:#e0453a}.dotc.fam-bitcoin{background:#f2a33a}
+.chain-card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}
+.chain-card dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}.chain-card dd{margin:0;font-size:13.5px;font-weight:600}
+.toks{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.tok{font:600 11.5px var(--mono);padding:3px 8px;border-radius:7px;border:1px solid var(--line2)}
+.tok.native{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 40%,var(--line));background:var(--acc-soft)}
+.tok.bridged{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--line));background:var(--warn-bg)}
+.tok.coin{color:var(--mut)}
+.rpc-health{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;color:var(--mut);cursor:pointer}
+.dot.warn{background:#e0a100}
+.none{color:var(--mut)}
+/* ---------- calculator ---------- */
+.calc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin:22px 0}
+@media (max-width:860px){.calc{grid-template-columns:minmax(0,1fr)}}
+.calc .presets{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
+.calc .presets button{font:600 12.5px var(--font);padding:7px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--surface);color:var(--ink2);cursor:pointer;min-height:36px}
+.calc .presets button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
+.calc-out{display:grid;gap:10px}
+.calc-out .stat{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.calc-out .stat b{font-size:20px;letter-spacing:-.01em}
+.calc-out .stat.save{border-color:color-mix(in srgb,var(--acc) 45%,var(--line));background:var(--acc-soft)}
+.calc-out .stat.save b{color:var(--acc);font-size:24px}
+.calc-note{color:var(--mut);font-size:13px;margin:4px 0 0}
+
+.tiers.tiers4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1100px){.tiers.tiers4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.tiers.tiers4{grid-template-columns:minmax(0,1fr)}}
+#calculator{padding-top:10px;padding-bottom:10px}

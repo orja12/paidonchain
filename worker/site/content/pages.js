@@ -11,7 +11,7 @@ const ISSUES = GITHUB + "/issues";
 const codeBox = (label, lang, src) => `<div class="code"><div class="code-bar"><span>${label}</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>${highlight(src, lang)}</code></pre></div>`;
 
 const STORY = [
-  { kicker: "01 · On-chain transfer", title: "The buyer pays your address. Directly.", body: "Any wallet, on Base or Arbitrum One. No processor sits in the middle and nothing is held in custody: USDC moves from the buyer to you, and the chain records an ERC-20 <code>Transfer</code> event.", points: ["Canonical USDC contracts only", "Works with any wallet or exchange withdrawal", "EIP-681 links and QR codes via <code>paymentURI()</code>"],
+  { kicker: "01 · On-chain transfer", title: "The buyer pays your address. Directly.", body: "Any wallet, on Ethereum, Base, Solana, Tron and 20+ other networks. No processor sits in the middle and nothing is held in custody: USDC moves from the buyer to you, and the chain records an ERC-20 <code>Transfer</code> event.", points: ["Canonical USDC contracts only", "Works with any wallet or exchange withdrawal", "EIP-681 links and QR codes via <code>paymentURI()</code>"],
     tab: "transfer log", lang: "json", code: `{
   "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   "topics": [
@@ -71,15 +71,15 @@ export function home() {
 <div class="hero-bg" aria-hidden="true"></div>
 <div class="hero-stage" data-src="${ASSETS.hero}">
 ${POSTER}
-<canvas aria-label="Animated illustration: USDC transfers on Base and Arbitrum One flow into a verifier that stamps an Ed25519 receipt" role="img"></canvas>
-<span class="hero-label" data-p="[-3.55,3.25,-1.2]"><i class="lb-b"></i>Base</span>
-<span class="hero-label" data-p="[-3.55,-3.25,-0.9]"><i class="lb-a"></i>Arbitrum One</span>
+<canvas aria-label="Animated illustration: stablecoin transfers from many chains flow into a verifier that stamps an Ed25519 receipt" role="img"></canvas>
+<span class="hero-label" data-p="[-3.55,3.25,-1.2]"><i class="lb-b"></i>24 EVM chains</span>
+<span class="hero-label" data-p="[-3.55,-3.25,-0.9]"><i class="lb-a"></i>Solana · Tron · Bitcoin</span>
 <span class="hero-label" data-p="[0,1.95,0]">/v1/verify</span>
 <span class="hero-label" data-p="[4.35,-1.5,0.2]">Ed25519 receipt</span>
 </div>
 <div class="hero-fade" aria-hidden="true"></div>
 <div class="wrap"><div class="copy">
-<span class="eyebrow"><span class="pill live">v0.2 · MIT</span> USDC on Base &amp; Arbitrum One</span>
+<span class="eyebrow"><span class="pill live">v0.3 · MIT</span> USDC · USDT · EURC on 24 EVM chains, Solana, Tron &amp; Bitcoin</span>
 <h1 id="hero-h">Verify on-chain payments <span class="grad">without a heavy gateway.</span></h1>
 <p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in canonical USDC, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
 <div class="ctas"><a class="btn primary" href="/playground">Try the verifier <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="/docs">Read the docs</a><a class="btn ghost" href="/docs/self-hosting">Self-host</a></div>
@@ -152,7 +152,7 @@ export function docsIndex() {
   return `
 # Documentation
 
-PaidOnChain verifies that an on-chain transaction paid your address at least a given amount of canonical USDC on Base or Arbitrum One. Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
+PaidOnChain verifies that an on-chain transaction paid your address at least a given amount of an issuer-native stablecoin (or native coin) on EVM chains, Solana, Tron or Bitcoin. Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
 
 ## Start here
 
@@ -195,20 +195,45 @@ PaidOnChain verifies that an on-chain transaction paid your address at least a g
 export function pricing(c) {
   const perCheck = (1 / c.CHECKS_PER_USDC).toString();
   const minChecks = Number(c.MIN_PURCHASE_USDC) * c.CHECKS_PER_USDC;
-  return `<section class="page-head"><div class="wrap"><span class="eyebrow"><span class="pill live">Open core</span> MIT library and Worker</span>
+  return `<section class="page-head"><div class="wrap"><span class="eyebrow"><span class="pill live">Flat pricing</span> never a percentage of your sales</span>
 <h1>Pricing</h1>
-<p class="lead">Open core. The library and the Worker are MIT and free forever. The hosted API charges only for volume above a free allowance, paid in USDC.</p>
-</div></section><div class="wrap"><div class="tiers">
+<p class="lead">Open core. The library and the Worker are MIT and free forever. The hosted API charges a flat amount per verification, paid in USDC, and nothing on payment volume.</p>
+</div></section><div class="wrap"><div class="tiers tiers4">
 <div class="tier"><span class="pill live">Available</span><h2>Self-hosted</h2><div class="price">$0</div><ul>
 <li>MIT library and Cloudflare Worker</li><li>Unlimited verifications (your RPC limits apply)</li><li>Your own receipt signing key and domain</li><li>Community support via GitHub issues</li></ul>
 <a class="btn" href="/docs/self-hosting">Self-hosting guide</a></div>
 <div class="tier feature"><span class="pill live">Available</span><h2>Hosted</h2><div class="price">${c.FREE_PER_MONTH} free / month</div><ul>
-<li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
+<li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>All chains and tokens, signed receipts</li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
-<div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Pro</h2><div class="price">Not priced yet</div><ul>
-<li>Under consideration: optional server-side double-claim protection, webhooks, higher limits, priority support</li><li>Nothing to buy today: no checkout, no price, no commitments</li></ul>
+<div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Pro</h2><div class="price">Flat monthly</div><ul>
+<li>Higher included volume and rate limits</li><li>Managed double-claim ledger, webhooks and hosted checkout at higher limits</li><li>Email support</li><li>Nothing to buy today: no checkout, no price, no commitments</li></ul>
 <a class="btn" href="${ISSUES}" rel="noopener">Tell us what you need</a></div>
+<div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Business</h2><div class="price">Custom</div><ul>
+<li>Dedicated RPC configuration and limits</li><li>Uptime commitments only once the infrastructure supports them</li><li>Invoicing</li><li>Nothing to buy today</li></ul>
+<a class="btn" href="/contact">Contact</a></div>
 </div></div>
+<section class="wrap" id="calculator" aria-labelledby="calc-h">
+<h2 id="calc-h">Fee calculator</h2>
+<p class="lead">Compare a flat per-verification price with a percentage fee on your own numbers. Presets use each provider's published headline rate (see <a href="/compare">comparisons</a> for sources); your real rate may differ.</p>
+<div class="calc">
+<div class="panel"><div class="f">
+<div class="row2"><label><span>Monthly payment volume (USD)</span><input id="c-vol" type="number" min="0" step="100" value="20000" inputmode="decimal"></label>
+<label><span>Average payment (USD)</span><input id="c-avg" type="number" min="0.01" step="1" value="40" inputmode="decimal"></label></div>
+<div class="row2"><label><span>Gateway fee (%)</span><input id="c-pct" type="number" min="0" step="0.1" value="1" inputmode="decimal"></label>
+<label><span>Gateway monthly minimum (USD)</span><input id="c-min" type="number" min="0" step="1" value="0" inputmode="decimal"></label></div>
+<div><span class="calc-note">Headline rates:</span><div class="presets">
+<button type="button" data-preset="0.5,0" aria-pressed="false">0.5%</button><button type="button" data-preset="1,0" aria-pressed="true">1%</button><button type="button" data-preset="1,99" aria-pressed="false">1% + $99 minimum</button><button type="button" data-preset="2,0" aria-pressed="false">2%</button></div></div>
+<label><span>Verifications per payment <small>(retries while pending)</small></span><input id="c-checks" type="number" min="1" step="1" value="2" inputmode="numeric"></label>
+</div></div>
+<div class="calc-out" aria-live="polite">
+<div class="stat"><span>Payments per month</span><b id="c-payments">0</b></div>
+<div class="stat"><span>Percentage gateway</span><b id="c-theirs">$0</b></div>
+<div class="stat"><span>PaidOnChain hosted</span><b id="c-ours">$0</b></div>
+<div class="stat save"><span>Monthly difference</span><b id="c-save">$0</b></div>
+<div class="stat"><span>Per year</span><b id="c-year">$0</b></div>
+<p class="calc-note" id="c-note"></p>
+<p class="calc-note">Network fees, conversion and payout costs are not included for either side. 1 USDC is treated as $1.</p>
+</div></div></section>
 <div class="page"><article>
 <h2>How credits work</h2>
 <ol>
@@ -219,7 +244,8 @@ export function pricing(c) {
 <p>Credits are prepaid usage of a best-effort service run by an individual maintainer, not a deposit or a stored-value account. Unused credits aren't refunded, except where the law requires it. Credits don't expire while the hosted service runs. If the hosted service is ever wound down, we'll try to give reasonable advance notice on the <a href="/changelog">changelog</a> and GitHub, and you can keep verifying with the free library or a self-hosted Worker. See the <a href="/legal/terms">terms</a>.</p>
 <h2>Questions</h2>
 <p>See the <a href="/faq">FAQ</a> or <a href="/contact">contact us</a>.</p>
-</article></div>`;
+</article></div>
+<script type="module" src="${ASSETS.calculator}"></script>`;
 }
 
 export const ROADMAP = `
@@ -227,24 +253,30 @@ export const ROADMAP = `
 
 What we're working on, in rough order. Nothing here is a commitment or comes with a date. Suggest changes in [GitHub issues](${ISSUES}).
 
-## Shipped: v0.2 (December 2026)
+## Shipped
 
-- Signed verification receipts bound to \`order_id\` (Ed25519, JWKS key discovery, rotation); hosted signing live with key \`poc-2026-12\`
-- Library hardening: RPC timeouts and failover, strict response parsing, explicit decimals for custom tokens, \`safe\`/\`finalized\` finality option
-- Structured error codes and \`request_id\` on every API response
-- New documentation site with a browser playground and an offline receipt verifier
+- **v0.3:** 24 EVM networks, Solana, Tron and Bitcoin; USDC, USDT, EURC, DAI and native coins; bridged-token opt-in; testnets; chain directory
+- **v0.2:** Ed25519-signed receipts (hosted key \`poc-2026-12\`), RPC failover and timeouts, finality options, TypeScript types, new docs site
+
+## Now
+
+- Managed double-claim protection: an atomic ledger so one \`(chain, tx)\` can only be claimed once per account
+- Confirmation watcher with signed webhooks, retries and delivery logs
+- Hosted, non-custodial checkout pages and an embeddable button
+- Merchant console: keys, usage, history, webhooks, exports
+- OpenAPI 3.1 spec and \`llms.txt\`
 
 ## Next
 
 - A small Python package with the same checks and receipt verification
-- More recipes: Express, Hono, Django
+- More recipes: Express, Hono, Django, Go, PHP
+- Additional chains once issuer-native stablecoins and reliable public RPCs exist
 
 ## Later (exploring)
 
-- **Optional server-side double-claim protection:** a per-API-key record so one tx can be accepted only once, built on a strongly consistent store (D1 or Durable Objects), opt-in
-- Webhooks for payments detected to a watched address
-- Additional chains, each only with its canonical USDC contract verified from Circle's documentation
-- A Pro tier for the above (see [Pricing](/pricing))
+- Address watching without a transaction hash (scan for incoming transfers to a merchant address)
+- Accounting integrations (CSV mapping for common bookkeeping tools)
+- Pro and Business plans (see [Pricing](/pricing)) once billing is ready
 
 ## Not planned
 
@@ -257,6 +289,21 @@ export const CHANGELOG = `
 # Changelog
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
+
+## v0.3.0 (2026-12, npm release pending)
+
+**Added**
+- Multi-chain verification: 24 EVM mainnets (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), Solana (SPL), Tron (TRC-20) and Bitcoin, plus Ethereum, Base and Arbitrum Sepolia for sandbox testing
+- Tokens: USDC, USDT, EURC and DAI from the issuers' published contract lists, checked on-chain; native coins with \`token: "native"\`
+- Bridged/pegged tokens are listed but rejected with \`BRIDGED_TOKEN\` unless \`allowBridged\` / \`allow_bridged\` is set
+- Per-chain default confirmations and finality rules; Solana commitment levels; Tron solidified blocks
+- \`GET /v1/chains\`, \`resolveToken()\`, \`listChains()\`, \`REGISTRY\`; Solana Pay and BIP-21 links from \`paymentURI()\`
+- Self-hosted Worker: \`RPC_<CHAIN>\` environment variables for private RPC providers
+- Signed receipts include the \`token\`
+- Site: chain directory with live RPC checks, per-chain pages, comparisons, use cases, fee calculator
+
+**Unchanged**
+- Existing \`/v1/verify\` calls: defaults stay USDC on Base with 3 confirmations
 
 ## v0.2.0 (2026-12)
 
@@ -293,14 +340,14 @@ Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`p
 
 export const FAQ = [
   ["Does PaidOnChain hold or route my money?", "No. Buyers pay your address directly. PaidOnChain only reads public blockchain data and cannot move funds."],
-  ["Which tokens and chains are supported?", "Native USDC on Base and Arbitrum One. See <a href=\"/docs/chains\">Chains &amp; tokens</a>. The library also works with other EVM chains and ERC-20 tokens if you pass the RPC, token address and decimals yourself."],
+  ["Which tokens and chains are supported?", "USDC, USDT, EURC and DAI where the issuer deploys them natively, plus native coins, on 24 EVM networks, Solana, Tron and Bitcoin. Bridged tokens (such as Binance-Peg USDT) are supported when you opt in. See the <a href=\"/chains\">chain directory</a>. Any other ERC-20/SPL/TRC-20 token works with its address and decimals."],
   ["Can a buyer fake a payment with a token called \"USDC\"?", "No. Only transfers emitted by the canonical USDC contract count. A look-alike token produces <code>NO_TRANSFER</code>."],
   ["Can one transaction pay for two orders?", "Not if you follow the <a href=\"/docs/idempotent-order-fulfillment\">idempotent fulfillment</a> pattern. The verifier can't know about your orders, so the unique constraint has to live in your database. Signed receipts make reuse easy to spot, but they don't block it."],
   ["What is a signed receipt for?", "It's a portable, signed record of what the verifier answered for a given order and transaction at a given time. You can store it, show it in a dispute, or pass it to another system that checks it offline. See <a href=\"/docs/receipts\">Signed receipts</a>."],
   ["Do I need the hosted API?", "No. The free MIT library does the same checks from your own server or browser. The hosted API saves you managing RPC endpoints and issues signed receipts."],
   ["Is there an SLA?", "No. The hosted API is best effort and runs on Cloudflare Workers with public RPC endpoints. For critical volume, self-host and use your own RPC provider."],
   ["What happens with underpayments and overpayments?", "Underpayments return <code>UNDERPAID</code> with the amount received. Overpayments return <code>ok: true</code> with <code>overpaid: true</code>. Refunding or asking for the difference is up to you."],
-  ["How many confirmations should I wait for?", "The default (3) is reasonable for small amounts. For larger orders, use more confirmations or <code>finality: \"safe\"</code> / <code>\"finalized\"</code>. See <a href=\"/docs/chains#finality-on-l2s\">finality on L2s</a>."],
+  ["How many confirmations should I wait for?", "The default (3) is reasonable for small amounts. For larger orders, use more confirmations or <code>finality: \"safe\"</code> / <code>\"finalized\"</code>. See <a href=\"/docs/chains#finality\">finality on L2s</a>."],
   ["Is this legal and tax advice?", "No. Accepting crypto payments may have tax, accounting and compliance implications depending on where you and your buyers are. Check with a professional."],
   ["Who builds this?", "An independent open-source maintainer. Everything is open source so you can review it."],
 ];

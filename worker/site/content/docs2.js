@@ -3,14 +3,17 @@ const API = "https://paidonchain.alrudaini-omar.workers.dev";
 const GH = "https://github.com/orja12/paidonchain";
 
 export const MORE_DOCS = [
-{ path: "/docs/library", title: "Library (npm)", desc: "The zero-dependency paidonchain package: verifyPayment, checkVerifyReceipt, signReceipt, paymentURI and TypeScript types.", body: `
+{ path: "/docs/library", title: "Library (npm)", desc: "The zero-dependency paidonchain package: verifyPayment across EVM chains, Solana, Tron and Bitcoin, signed receipts, payment links and TypeScript types.", body: `
 # Library (npm)
 
 \`\`\`bash
 npm install paidonchain
 \`\`\`
 
-ES module, zero runtime dependencies, MIT. Ships TypeScript declarations (\`src/index.d.ts\`). \`verifyPayment\` needs \`fetch\` (Node 18+, Workers, Deno, Bun, browsers); receipt functions need Ed25519 in Web Crypto (Node 20+ and the other runtimes).
+ES module, zero runtime dependencies, MIT. Ships TypeScript declarations. Uses only \`fetch\` and Web Crypto: Node 20+ (Node 18 for EVM-only use), Cloudflare Workers, Deno, Bun and modern browsers.
+
+> [!NOTE]
+> Multi-chain support (v0.3.0) is live on the hosted API and in the playground; the npm release of 0.3.0 follows shortly. \`npm install paidonchain\` gives 0.2.0 (Base and Arbitrum USDC) until then. See the [changelog](/changelog).
 
 ## verifyPayment(options)
 
@@ -18,30 +21,38 @@ ES module, zero runtime dependencies, MIT. Ships TypeScript declarations (\`src/
 import { verifyPayment, type VerifyResult } from "paidonchain";
 
 const r: VerifyResult = await verifyPayment({
-  chain: "base",             // "base" | "arbitrum"
-  tx: "0x…",                 // transaction hash
-  to: "0xYourAddress",
-  minAmount: "19",           // decimal string; USDC has 6 decimals
-  minConfirmations: 3,       // default 3
-  finality: "latest",        // "latest" | "safe" | "finalized"
-  // rpc: "https://…" or ["https://primary", "https://fallback"],
-  // timeoutMs: 8000,
+  chain: "ethereum",          // any key from /chains: "base" (default), "solana", "tron", "bitcoin", ...
+  token: "USDT",              // "USDC" (default), "USDT", "EURC", "DAI", "native", or a contract/mint address
+  tx: "0x…",                  // transaction hash (Solana: signature; Tron/Bitcoin: txid)
+  to: "0xYourAddress",        // your receiving address on that chain
+  minAmount: "25",            // decimal string; decimals come from the registry
+  // minConfirmations: 12,    // default per chain
+  // finality: "finalized",   // "latest" | "safe" | "finalized" (Solana: commitment; Tron: solidified)
+  // allowBridged: true,      // accept bridged/pegged tokens such as Binance-Peg USDT
+  // rpc: ["https://your-provider", "https://fallback"], timeoutMs: 8000,
 });
 \`\`\`
 
-Resolves to \`{ ok: true, paid, overpaid, from, senders, confirmations, blockNumber, tx, chain }\` or \`{ ok: false, code, reason, … }\` (codes as in the [API reference](/docs/api#post-v1-verify)). **Throws** \`PaidOnChainError\` with a \`code\` for invalid input (\`BAD_*\`) and RPC failures (\`RPC_HTTP\`, \`RPC_ERROR\`, \`RPC_TIMEOUT\`, \`RPC_BAD_RESPONSE\`); retry the RPC ones with backoff.
+Resolves to \`{ ok: true, paid, overpaid, from, senders, confirmations, blockNumber | slot, tx, chain, token }\` or \`{ ok: false, code, reason, … }\` with codes \`NOT_FOUND\`, \`PENDING\`, \`NOT_FINAL\`, \`FAILED_TX\`, \`NO_TRANSFER\`, \`UNDERPAID\`. **Throws** \`PaidOnChainError\` with a \`code\` for invalid input (\`BAD_*\`, \`BRIDGED_TOKEN\`) and RPC failures (\`RPC_HTTP\`, \`RPC_ERROR\`, \`RPC_TIMEOUT\`, \`RPC_BAD_RESPONSE\`); retry the RPC ones with backoff.
 
-What it checks, in order: the receipt exists and is for this exact tx, the tx succeeded, it has \`minConfirmations\` (and is at or below the \`finality\` tag if set), and the ERC-20 \`Transfer\` events **emitted by the canonical USDC contract** to \`to\` sum to at least \`minAmount\`. Events from any other contract are ignored, which defeats fake "USDC" tokens.
+### What each chain family checks
+
+| Family | Checks |
+|---|---|
+| EVM | receipt exists and is for this tx, status success, confirmations (and the \`finality\` tag), ERC-20 \`Transfer\` events **emitted by the registry contract** to \`to\`; native coin: the transaction's direct value to \`to\` |
+| Solana | signature status (no error) at the requested commitment, then the token-balance change of accounts **owned by \`to\`** for the exact mint; native SOL: lamport change |
+| Tron | transaction info (success), confirmations against the head block, solidified block for \`finalized\`, TRC-20 \`Transfer\` logs from the registry contract to \`to\` (base58check-validated) |
+| Bitcoin | outputs paying \`to\`, confirmations from the chain tip, two independent Esplora explorers |
+
+Transfers from any other contract or mint are ignored, which defeats look-alike tokens.
 
 ### Custom tokens and chains
 
-Pass \`token\`, \`decimals\` and \`rpc\`. \`decimals\` is **required** for any non-canonical token: a wrong value would change the price by orders of magnitude.
+Pass \`token\` as an address with \`decimals\`. For an EVM chain not in the registry, also pass \`rpc\`. A wrong \`decimals\` would change the price by orders of magnitude, so it is required.
 
 \`\`\`js
 await verifyPayment({ chain: "custom", rpc: "https://rpc.example", token: "0xToken…", decimals: 18, tx, to, minAmount: "5" });
 \`\`\`
-
-Custom tokens are your responsibility. Fee-on-transfer, rebasing or pausable tokens can behave differently from USDC; see [Security](/docs/security).
 
 ## checkVerifyReceipt(receipt, options)
 
@@ -54,27 +65,27 @@ const res = await checkVerifyReceipt(receipt, { keys: jwks, orderId: "1042", req
 
 Options: \`keys\` (JWKS object or array) or \`publicKey\` (one JWK), \`orderId\`, \`tx\`, \`chain\`, \`to\`, \`requireOk\`, \`maxAgeSeconds\`, \`now\`, \`clockSkewSeconds\` (default 300).
 
-## signReceipt({ payload, key, kid })
+## paymentURI({ chain, to, amount, token })
 
-Sign a flat payload with an Ed25519 private JWK (or a private \`CryptoKey\`). Used by the Worker; useful if you run your own verifier and want to issue compatible receipts.
+Wallet links: EIP-681 on EVM chains (token transfer, or \`value\` for \`token: "native"\`), Solana Pay on Solana, BIP-21 on Bitcoin. Tron has no widely supported standard, so it throws \`UNSUPPORTED\`: show the address and amount instead.
 
-## Helpers
+## Registry helpers
 
 | Export | Purpose |
 |---|---|
-| \`paymentURI({ chain, to, amount })\` | EIP-681 wallet link for a USDC transfer |
+| \`CHAINS\` / \`REGISTRY\` | every chain: family, id, tokens (address, decimals, kind, issuer), confirmations, RPCs, explorer |
+| \`listChains()\` | compact public summary (also served at \`/v1/chains\`) |
+| \`resolveToken(chain, token, decimals?, allowBridged?)\` | how a token argument resolves, without calling an RPC |
 | \`toUnits(amount, decimals)\` / \`fromUnits(units, decimals)\` | exact decimal ↔ integer conversion (no floats) |
-| \`CHAINS\` | chain ids, canonical USDC addresses, decimals, RPCs, explorers |
-| \`canonicalize(payload)\`, \`receiptSigningBytes(payload)\` | the exact bytes receipts sign |
-| \`PaidOnChainError\` | error class with \`code\` |
-| \`TRANSFER_TOPIC\` | keccak256 of \`Transfer(address,address,uint256)\` |
+| \`signReceipt\`, \`canonicalize\`, \`receiptSigningBytes\` | receipt internals for self-hosted issuers |
+| \`PaidOnChainError\`, \`TRANSFER_TOPIC\` | error class with \`code\`; ERC-20 Transfer topic |
 
 ## Browser usage
 
 The same code is served by the site at \`/lib/paidonchain.js\`, which is what the [Playground](/playground) imports. In production, bundle the npm package instead of loading it from our domain.
 ` },
 
-{ path: "/docs/chains", title: "Chains & tokens", desc: "Supported chains and the canonical USDC contracts PaidOnChain accepts: Base and Arbitrum One.", body: `
+{ path: "/docs/chains", title: "Chains & tokens", desc: "Every supported chain and token: issuer contract addresses, decimals, default confirmations, finality rules, public RPCs and bridged-token policy.", body: `
 # Chains & tokens
 
 PaidOnChain accepts **only the canonical, Circle-issued native USDC contract** on each supported chain. Transfers emitted by any other contract, including bridged variants such as USDbC or USDC.e and look-alike tokens named "USDC", are ignored and produce \`NO_TRANSFER\`.

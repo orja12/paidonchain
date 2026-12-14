@@ -63,7 +63,7 @@ test("served library is identical to src (run `npm run build:lib` after editing 
 });
 test("docs state the same chains, contracts and limits as the code", async () => {
   const chains = pages.get("/docs/chains").t;
-  for (const c of Object.values(CHAINS)) { assert.ok(chains.includes(c.usdc), c.usdc); assert.ok(chains.includes(String(c.id))); for (const u of c.rpcs) assert.ok(chains.includes(u), u); }
+  for (const c of Object.values(CHAINS)) { for (const t of Object.values(c.tokens)) assert.ok(chains.includes(t.address), c.key + " " + t.address); if (c.id) assert.ok(chains.includes(String(c.id)), c.key); for (const u of c.rpcs) assert.ok(chains.includes(u), u); }
   const api = pages.get("/docs/api").t;
   const workerSrc = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
   const codes = new Set([...workerSrc.matchAll(/err\("([A-Z_]+)"/g)].map(m => m[1]));
