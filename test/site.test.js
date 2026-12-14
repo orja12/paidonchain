@@ -3,10 +3,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import W from "../worker/index.js";
 import { PAGE_PATHS } from "../worker/site/index.js";
 import { LIB_SOURCES } from "../worker/lib-sources.js";
-import { buildLibSources } from "../scripts/build-lib.mjs";
+import { buildLibSources, toLF } from "../scripts/build-lib.mjs";
 import { CHAINS } from "../src/index.js";
 
 const env = { KV: { get: async () => null, put: async () => {} } };
@@ -53,8 +55,8 @@ test("sitemap, robots and 404", async () => {
   const nf = await get("/docs/does-not-exist"); assert.equal(nf.s, 404); assert.match(nf.t, /noindex/);
 });
 test("served library is identical to src (run `npm run build:lib` after editing src)", () => {
-  assert.equal(readFileSync(new URL("../worker/lib-sources.js", import.meta.url), "utf8"), buildLibSources());
-  assert.equal(LIB_SOURCES["/lib/paidonchain.js"], readFileSync(new URL("../src/index.js", import.meta.url), "utf8"));
+  assert.equal(toLF(readFileSync(new URL("../worker/lib-sources.js", import.meta.url), "utf8")), buildLibSources());
+  assert.equal(LIB_SOURCES["/lib/paidonchain.js"], toLF(readFileSync(new URL("../src/index.js", import.meta.url), "utf8")));
 });
 test("docs state the same chains, contracts and limits as the code", async () => {
   const chains = pages.get("/docs/chains").t;
@@ -74,12 +76,12 @@ test("docs state the same chains, contracts and limits as the code", async () =>
 function* files(dir) {
   for (const n of readdirSync(dir)) {
     if ([".git", "node_modules"].includes(n)) continue;
-    const p = dir + "/" + n;
+    const p = join(dir, n);
     if (statSync(p).isDirectory()) yield* files(p); else yield p;
   }
 }
 test("repo hygiene: no private keys, secrets or out-of-scope references", () => {
-  const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+  const root = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
   const hits = [];
   const forbidden = [
     [/"d"\s*:\s*"[A-Za-z0-9_-]{40,}"/, "private JWK"], [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, "PEM private key"],
@@ -92,6 +94,6 @@ test("repo hygiene: no private keys, secrets or out-of-scope references", () => 
     for (const [re, what] of forbidden) if (re.test(t)) hits.push(`${f.slice(root.length)}: ${what}`);
   }
   assert.deepEqual(hits, []);
-  const gi = readFileSync(root + "/.gitignore", "utf8");
+  const gi = readFileSync(join(root, ".gitignore"), "utf8");
   assert.match(gi, /\.jwk/, ".gitignore excludes generated key files");
 });
