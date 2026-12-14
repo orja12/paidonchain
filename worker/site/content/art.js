@@ -6,26 +6,26 @@ export const POSTER = `<svg class="poster" viewBox="0 0 1600 900" preserveAspect
 <defs>
 <radialGradient id="pg-core" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="var(--acc)" stop-opacity=".55"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></radialGradient>
 <radialGradient id="pg-seal" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="var(--seal)" stop-opacity=".45"/><stop offset="1" stop-color="var(--seal)" stop-opacity="0"/></radialGradient>
-<linearGradient id="pg-ra" x1="0" x2="1"><stop offset="0" stop-color="var(--base)" stop-opacity="0"/><stop offset=".35" stop-color="var(--base)"/></linearGradient>
-<linearGradient id="pg-rb" x1="0" x2="1"><stop offset="0" stop-color="var(--arb)" stop-opacity="0"/><stop offset=".35" stop-color="var(--arb)"/></linearGradient>
+<linearGradient id="pg-ra" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--base)" stop-opacity="0"/><stop offset=".35" stop-color="var(--base)"/></linearGradient>
+<linearGradient id="pg-rb" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="var(--arb)" stop-opacity="0"/><stop offset=".35" stop-color="var(--arb)"/></linearGradient>
 </defs>
-<path d="M120 170 C 480 190, 760 320, 930 440" stroke="url(#pg-ra)" stroke-width="5" fill="none" stroke-linecap="round"/>
-<path d="M120 760 C 480 720, 760 570, 930 462" stroke="url(#pg-rb)" stroke-width="5" fill="none" stroke-linecap="round"/>
-<path d="M1030 450 L 1240 452" stroke="var(--seal)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-<g fill="var(--base)"><circle cx="560" cy="232" r="11"/><circle cx="790" cy="352" r="11"/></g>
-<g fill="var(--arb)"><circle cx="470" cy="700" r="11"/><circle cx="740" cy="588" r="11"/></g>
-<circle cx="980" cy="450" r="230" fill="url(#pg-core)"/>
+<path d="M690 150 C 820 250, 960 360, 1072 438" stroke="url(#pg-ra)" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M690 760 C 820 660, 960 545, 1072 466" stroke="url(#pg-rb)" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M1170 452 C 1240 448, 1300 450, 1350 452" stroke="var(--seal)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<g fill="var(--base)"><circle cx="770" cy="210" r="10"/><circle cx="880" cy="292" r="10"/><circle cx="990" cy="378" r="10"/></g>
+<g fill="var(--arb)"><circle cx="770" cy="700" r="10"/><circle cx="880" cy="616" r="10"/><circle cx="990" cy="528" r="10"/></g>
+<circle cx="1120" cy="452" r="220" fill="url(#pg-core)"/>
 <g fill="none" stroke="var(--acc)" stroke-width="2.2" stroke-linejoin="round">
-<polygon points="980,352 1065,401 1065,499 980,548 895,499 895,401"/>
-<polyline points="980,352 980,450 1065,499"/><polyline points="980,450 895,499"/>
-<polyline points="895,401 980,450 1065,401" opacity=".55"/><polyline points="980,548 980,450" opacity=".55"/>
+<polygon points="1120,364 1196,408 1196,496 1120,540 1044,496 1044,408"/>
+<polyline points="1120,364 1120,452 1196,496"/><polyline points="1120,452 1044,496"/>
+<polyline points="1044,408 1120,452 1196,408" opacity=".55"/><polyline points="1120,540 1120,452" opacity=".55"/>
 </g>
-<ellipse cx="980" cy="450" rx="150" ry="52" fill="none" stroke="var(--acc)" stroke-width="2" opacity=".75" transform="rotate(-18 980 450)"/>
-<ellipse cx="980" cy="450" rx="172" ry="78" fill="none" stroke="var(--acc)" stroke-width="1.4" opacity=".5" transform="rotate(24 980 450)"/>
-<circle cx="1360" cy="452" r="190" fill="url(#pg-seal)"/>
-<circle cx="1360" cy="452" r="112" fill="none" stroke="var(--seal)" stroke-width="5"/>
-<circle cx="1360" cy="452" r="92" fill="none" stroke="var(--seal)" stroke-width="2" stroke-dasharray="3 7"/>
-<path d="M1322 454 L 1349 481 L 1402 424" fill="none" stroke="var(--seal)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="1120" cy="452" rx="138" ry="48" fill="none" stroke="var(--acc)" stroke-width="2" opacity=".75" transform="rotate(-16 1120 452)"/>
+<ellipse cx="1120" cy="452" rx="156" ry="70" fill="none" stroke="var(--acc)" stroke-width="1.4" opacity=".5" transform="rotate(22 1120 452)"/>
+<circle cx="1450" cy="452" r="170" fill="url(#pg-seal)"/>
+<circle cx="1450" cy="452" r="100" fill="none" stroke="var(--seal)" stroke-width="5"/>
+<circle cx="1450" cy="452" r="82" fill="none" stroke="var(--seal)" stroke-width="2" stroke-dasharray="3 7"/>
+<path d="M1416 454 L 1440 478 L 1488 427" fill="none" stroke="var(--seal)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
 const node = (i, x, label, sub, icon) => `<g class="node n${i}" transform="translate(${x} 58)">
