@@ -21,7 +21,8 @@ if (steps.length) {
 const stage = document.querySelector(".hero-stage"), canvas = stage && stage.querySelector("canvas");
 function webglOK() { try { const c = document.createElement("canvas"); return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl"))); } catch { return false; } }
 async function start() {
-  if (!canvas || !webglOK()) return;
+  // Keep the static poster for data-saver users or when WebGL is unavailable.
+  if (!canvas || !webglOK() || (navigator.connection && navigator.connection.saveData)) return;
   let mod; try { mod = await import(stage.dataset.src); } catch { return; }
   const hero = mod.mountHero(canvas, { reducedMotion: reduced, theme: theme() });
   if (!hero) return;

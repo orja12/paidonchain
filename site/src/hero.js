@@ -42,7 +42,7 @@ export function mountHero(canvas, { reducedMotion = false, theme = "dark" } = {}
   let renderer;
   try { renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" }); }
   catch { return null; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1.5 : 2));  // lighter on phones
   renderer.outputColorSpace = SRGBColorSpace;
 
   const scene = new Scene();

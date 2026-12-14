@@ -125,3 +125,10 @@ test("static assets: manifest files exist, are hashed, budgets hold, licenses sh
   assert.ok(!pkg.dependencies && !pkg.devDependencies, "published package stays dependency-free");
   assert.deepEqual(pkg.files, ["src", "README.md", "LICENSE"]);
 });
+
+test("public/ holds only hashed site assets; API paths always reach the Worker", () => {
+  const walk = d => readdirSync(d).flatMap(n => statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]);
+  for (const f of walk(PUBLIC).map(f => f.slice(PUBLIC.length).replace(/\\/g, "/"))) assert.ok(f === "/_headers" || f.startsWith("/assets/"), "unexpected public file " + f);
+  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(toml, /run_worker_first = \["\/v1\/\*", "\/\.well-known\/\*", "\/lib\/\*"\]/);
+});

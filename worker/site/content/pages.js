@@ -85,7 +85,7 @@ ${POSTER}
 <div class="ctas"><a class="btn primary" href="/playground">Try the verifier <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="/docs">Read the docs</a><a class="btn ghost" href="/docs/self-hosting">Self-host</a></div>
 <div class="install"><span><b>$</b> npm install paidonchain</span></div>
 </div></div>
-<div class="scroll-cue" aria-hidden="true">How it works</div>
+<a class="scroll-cue" href="#how">How it works</a>
 </section>
 
 <section class="band" id="how" aria-labelledby="how-h"><div class="wrap">
@@ -285,6 +285,7 @@ Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`p
 
 ## Docs history
 
+- 2026-12-14: New website: 3D hero (three.js, with a static fallback), scroll-driven pipeline walkthrough, new design system, self-hosted fonts, stricter Content Security Policy, and a [third-party notices](/legal/third-party) page
 - 2026-12-13: Python (FastAPI) guide; fixed a double-processing race in the "detect incoming payments" loop
 - 2026-12-04: "Detect incoming USDC payments" guide and the docs index
 - 2026-11-25: First guides (Next.js, Telegram bot, Cloudflare Workers paywall, how verification works)
