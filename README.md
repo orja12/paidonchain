@@ -40,8 +40,10 @@ Don't want to manage RPCs? Get 100 free verifications per month, then 0.001 USDC
 curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/keys
 curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/verify \
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \
-  -d '{"chain":"base","tx":"0x…","to":"0xYourAddress","min_amount":"19","order_id":"1042"}'
+  -d '{"chain":"base","tx":"0x…","to":"0xYourAddress","min_amount":"19","order_id":"1042","claim":true}'
 ```
+
+`claim: true` (beta) makes a transaction usable by one order only: reuse by another `order_id` returns HTTP 409 `ALREADY_CLAIMED` with the original order and receipt, unbilled. Machine-readable API: [`/openapi.json`](https://paidonchain.alrudaini-omar.workers.dev/openapi.json) · [`/postman.json`](https://paidonchain.alrudaini-omar.workers.dev/postman.json) · [`/llms.txt`](https://paidonchain.alrudaini-omar.workers.dev/llms.txt) · [status](https://paidonchain.alrudaini-omar.workers.dev/status).
 
 ## Signed receipts (optional)
 
@@ -89,7 +91,7 @@ The library (`src/`, everything published to npm) and most of this repository ar
 
 - Your app decides which order a payment belongs to, and must refuse a tx it has already accepted.
 - Results are only as truthful as the RPC. Use your own provider and `finality: "finalized"` for high-value orders.
-- Hosted usage counters use Workers KV (eventually consistent), so counts are approximate under heavy concurrency.
+- Hosted usage counters use Workers KV (eventually consistent), so counts are approximate under heavy concurrency. Claims (`claim: true`) use a Durable Object and are strongly consistent.
 - No custody, refunds, chargebacks, KYC or tax handling. Those are yours.
 - Maintained by an independent open-source maintainer. Not financial, legal or tax advice.
 

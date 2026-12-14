@@ -1,0 +1,167 @@
+// OpenAPI 3.1 description of the hosted API, generated from the live registry and constants so it
+// cannot drift from the code. Also derives a Postman (v2.1) collection and llms.txt.
+import { REGISTRY } from "../src/index.js";
+
+const CHAIN_KEYS = Object.keys(REGISTRY);
+const err = { $ref: "#/components/schemas/Error" };
+const resp = (description, schema) => ({ description, content: { "application/json": { schema } } });
+const errors = (...codes) => Object.fromEntries(codes.map(c => [c, resp({ 400: "Invalid input (not billed)", 401: "Missing or invalid API key", 402: "Quota exceeded or payment not found", 404: "Not found", 405: "Wrong method", 409: "Conflict", 413: "Body too large", 429: "Rate limited", 501: "Feature not enabled on this deployment", 502: "Upstream RPC failed (not billed)", 503: "Temporarily unavailable (not billed)" }[c], err)]));
+
+export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, TREASURY, CREDIT_CHAINS }) {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "PaidOnChain API",
+      version: API_VERSION,
+      summary: "Verify stablecoin payments on EVM chains, Solana, Tron and Bitcoin, with optional Ed25519-signed receipts and double-claim protection.",
+      description: `Non-custodial: buyers pay your address directly; the API only reads public chain data. ${FREE_PER_MONTH} free verifications per key per month, then ${1 / CHECKS_PER_USDC} USDC per verification from prepaid credits. Invalid requests and RPC failures are never billed. Docs: ${origin}/docs/api`,
+      license: { name: "MIT (library and core API); AGPL-3.0-only (managed features in cloud/)", url: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md" },
+    },
+    externalDocs: { description: "API reference", url: origin + "/docs/api" },
+    servers: [{ url: origin }],
+    security: [{ apiKey: [] }],
+    tags: [{ name: "Verification" }, { name: "Claims" }, { name: "Account" }, { name: "Discovery" }],
+    paths: {
+      "/v1/verify": { post: {
+        tags: ["Verification"], operationId: "verifyPayment", summary: "Verify that a transaction paid at least min_amount of a token to an address",
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VerifyRequest" }, examples: {
+          base: { summary: "USDC on Base", value: { chain: "base", tx: "0x" + "ab".repeat(32), to: "0x" + "22".repeat(20), min_amount: "19" } },
+          claim: { summary: "With receipt and double-claim protection", value: { chain: "ethereum", token: "USDT", tx: "0x" + "ab".repeat(32), to: "0x" + "22".repeat(20), min_amount: "250", order_id: "1042", claim: true } },
+        } } } },
+        responses: { 200: resp("Verification result (ok true or false). Billed unless claim.status is existing.", { $ref: "#/components/schemas/VerifyResult" }), ...errors(400, 401, 402, 409, 413, 501, 502, 503) },
+      } },
+      "/v1/claims": { get: {
+        tags: ["Claims"], operationId: "getClaims", summary: "Look up one claim (chain + tx) or list recent claims",
+        parameters: [
+          { name: "chain", in: "query", schema: { $ref: "#/components/schemas/Chain" } },
+          { name: "tx", in: "query", schema: { type: "string" }, description: "With chain: look up this transaction" },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+          { name: "before", in: "query", schema: { type: "string", format: "date-time" }, description: "Paging: claims older than this time" },
+        ],
+        responses: { 200: resp("Lookup ({claimed, claim}) or list ({total, claims})", { type: "object", properties: { ok: { const: true }, claimed: { type: "boolean" }, claim: { oneOf: [{ $ref: "#/components/schemas/Claim" }, { type: "null" }] }, total: { type: "integer" }, claims: { type: "array", items: { $ref: "#/components/schemas/Claim" } }, request_id: { type: "string" } } }), ...errors(400, 401, 501, 503) },
+      } },
+      "/v1/claims/release": { post: {
+        tags: ["Claims"], operationId: "releaseClaim", summary: "Remove a claim (refunds, tests)",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["chain", "tx"], properties: { chain: { $ref: "#/components/schemas/Chain" }, tx: { type: "string" } } } } } },
+        responses: { 200: resp("Released (released: false if there was no claim)", { type: "object", properties: { ok: { const: true }, released: { type: "boolean" }, previous: { oneOf: [{ $ref: "#/components/schemas/Claim" }, { type: "null" }] }, request_id: { type: "string" } } }), ...errors(400, 401, 501, 503) },
+      } },
+      "/v1/payment-uri": { get: {
+        tags: ["Verification"], operationId: "paymentUri", summary: "Wallet payment link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin)",
+        parameters: [
+          { name: "to", in: "query", required: true, schema: { type: "string" } },
+          { name: "amount", in: "query", schema: { type: "string" } },
+          { name: "chain", in: "query", schema: { $ref: "#/components/schemas/Chain" } },
+          { name: "token", in: "query", schema: { type: "string" } },
+          { name: "allow_bridged", in: "query", schema: { type: "string", enum: ["true", "false"] } },
+        ],
+        responses: { 200: resp("Payment URI", { type: "object", properties: { ok: { const: true }, uri: { type: "string" }, request_id: { type: "string" } } }), ...errors(400, 401) },
+      } },
+      "/v1/usage": { get: { tags: ["Account"], operationId: "usage", summary: "This month's usage and remaining credits", responses: { 200: resp("Usage", { type: "object", properties: { ok: { const: true }, month: { type: "string" }, free_used: { type: "integer" }, free_limit: { type: "integer" }, credits: { type: "integer" }, total_verifications: { type: "integer" } } }), ...errors(401) } } },
+      "/v1/credits": { post: {
+        tags: ["Account"], operationId: "redeemCredits", summary: `Redeem a USDC payment (min ${MIN_PURCHASE_USDC} USDC) to ${TREASURY} for credits`,
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["tx"], properties: { tx: { type: "string" }, chain: { type: "string", enum: CREDIT_CHAINS, default: "base" } } } } } },
+        responses: { 200: resp("Credits added", { type: "object", properties: { ok: { const: true }, paid_usdc: { type: "string" }, credits_added: { type: "integer" } } }), ...errors(400, 401, 402, 409, 502) },
+      } },
+      "/v1/keys": { post: { tags: ["Account"], operationId: "createKey", summary: "Create an API key (shown once)", security: [], responses: { 200: resp("New key", { type: "object", properties: { ok: { const: true }, api_key: { type: "string", pattern: "^poc_[0-9a-f]{48}$" }, free_per_month: { type: "integer" } } }), ...errors(429) } } },
+      "/v1/health": { get: { tags: ["Discovery"], operationId: "health", summary: "Service status, receipt signing and claims availability", security: [], responses: { 200: resp("Health", { type: "object" }) } } },
+      "/v1/chains": { get: { tags: ["Discovery"], operationId: "chains", summary: "Every supported chain and token with addresses, decimals and defaults", security: [], responses: { 200: resp("Chains", { type: "object", properties: { ok: { const: true }, chains: { type: "array", items: { type: "object" } }, not_supported: { type: "array" } } }) } } },
+      "/.well-known/paidonchain-keys.json": { get: { tags: ["Discovery"], operationId: "receiptKeys", summary: "Public Ed25519 keys (JWKS) for verifying receipts", security: [], responses: { 200: resp("JWKS", { type: "object", properties: { issuer: { type: "string" }, keys: { type: "array", items: { type: "object" } } } }) } } },
+    },
+    components: {
+      securitySchemes: { apiKey: { type: "http", scheme: "bearer", description: "API key from POST /v1/keys (poc_…)" } },
+      schemas: {
+        Chain: { type: "string", enum: CHAIN_KEYS, default: "base" },
+        VerifyRequest: {
+          type: "object", required: ["tx", "to", "min_amount"],
+          properties: {
+            chain: { $ref: "#/components/schemas/Chain" },
+            token: { type: "string", description: "USDC (default; BTC on Bitcoin), USDT, EURC, DAI, native, or a contract/mint address" },
+            allow_bridged: { type: "boolean", default: false },
+            decimals: { type: "integer", description: "Required for custom token addresses" },
+            tx: { type: "string" }, to: { type: "string" },
+            min_amount: { type: "string", examples: ["19.5"] },
+            min_confirmations: { type: "integer", minimum: 0, maximum: 64 },
+            finality: { type: "string", enum: ["latest", "safe", "finalized"] },
+            order_id: { type: "string", minLength: 1, maxLength: 128, description: "Adds a signed receipt" },
+            claim: { type: "boolean", description: "Reserve (chain, tx) for order_id. Requires order_id." },
+          },
+        },
+        VerifyResult: {
+          type: "object", required: ["ok", "tx", "chain"],
+          properties: {
+            ok: { type: "boolean" }, code: { type: "string", enum: ["NOT_FOUND", "PENDING", "NOT_FINAL", "FAILED_TX", "NO_TRANSFER", "UNDERPAID"] }, reason: { type: "string" },
+            paid: { type: "string" }, overpaid: { type: "boolean" }, from: { type: ["string", "null"] }, senders: { type: "array", items: { type: "string" } },
+            confirmations: { type: ["integer", "null"] }, blockNumber: { type: "integer" }, slot: { type: "integer" }, tx: { type: "string" }, chain: { type: "string" }, token: { type: "string" },
+            billed: { type: "string", enum: ["free", "credit", "none"] }, order_id: { type: "string" },
+            receipt: { oneOf: [{ $ref: "#/components/schemas/Receipt" }, { type: "null" }] }, receipt_error: { type: "string", enum: ["SIGNING_DISABLED", "SIGNING_ERROR"] },
+            claim: { type: "object", properties: { status: { type: "string", enum: ["new", "existing"] }, claimed_at: { type: "string", format: "date-time" } } },
+            request_id: { type: "string" },
+          },
+        },
+        Receipt: { type: "object", required: ["v", "alg", "kid", "payload", "sig"], properties: { v: { const: 1 }, alg: { const: "EdDSA" }, kid: { type: "string" }, payload: { type: "object" }, sig: { type: "string" } } },
+        Claim: { type: "object", properties: { chain: { type: "string" }, tx: { type: "string" }, order_id: { type: "string" }, claimed_at: { type: "string", format: "date-time" }, result: { type: "object" }, receipt: { oneOf: [{ $ref: "#/components/schemas/Receipt" }, { type: "null" }] } } },
+        Error: { type: "object", required: ["ok", "code"], properties: { ok: { const: false }, code: { type: "string" }, error: { type: "string" }, request_id: { type: "string" }, order_id: { type: "string", description: "ALREADY_CLAIMED: the order that owns the transaction" }, receipt: { $ref: "#/components/schemas/Receipt" } } },
+      },
+    },
+  };
+}
+
+// Postman Collection v2.1, derived from the OpenAPI document.
+export function postman(spec) {
+  const origin = spec.servers[0].url;
+  const items = [];
+  for (const [path, ops] of Object.entries(spec.paths)) {
+    for (const [method, op] of Object.entries(ops)) {
+      const ex = op.requestBody?.content?.["application/json"]?.examples;
+      const body = ex ? Object.values(ex).at(-1).value : op.requestBody ? { chain: "base", tx: "0x…" } : null;
+      const query = (op.parameters || []).filter(p => p.in === "query").map(p => ({ key: p.name, value: "", disabled: !p.required, description: p.schema?.enum ? "one of: " + p.schema.enum.slice(0, 8).join(", ") + (p.schema.enum.length > 8 ? ", …" : "") : undefined }));
+      items.push({
+        name: op.summary,
+        request: {
+          method: method.toUpperCase(),
+          header: [...(op.security && op.security.length === 0 ? [] : [{ key: "authorization", value: "Bearer {{apiKey}}" }]), ...(body ? [{ key: "content-type", value: "application/json" }] : [])],
+          url: { raw: "{{baseUrl}}" + path, host: ["{{baseUrl}}"], path: path.split("/").filter(Boolean), ...(query.length ? { query } : {}) },
+          ...(body ? { body: { mode: "raw", raw: JSON.stringify(body, null, 2), options: { raw: { language: "json" } } } } : {}),
+          description: op.summary,
+        },
+      });
+    }
+  }
+  return {
+    info: { name: "PaidOnChain API", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json", description: spec.info.summary + " Set apiKey (create one with POST /v1/keys)." },
+    variable: [{ key: "baseUrl", value: origin }, { key: "apiKey", value: "poc_…" }],
+    item: items,
+  };
+}
+
+// https://llmstxt.org: a short, link-first index for language-model tools.
+export function llmsTxt({ origin, docs, FREE_PER_MONTH }) {
+  const chains = Object.values(REGISTRY).filter(c => !c.testnet).map(c => c.name);
+  return `# PaidOnChain
+
+> Verify stablecoin payments (USDC, USDT, EURC, DAI and native coins) on ${chains.length} networks, including Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain, Solana, Tron and Bitcoin, in one call. Non-custodial: buyers pay the merchant's address directly; PaidOnChain only reads public chain data. Zero-dependency MIT library on npm (\`paidonchain\`), plus a hosted API with ${FREE_PER_MONTH} free verifications per month, Ed25519-signed receipts and double-claim protection.
+
+Key facts:
+- Only transfers from the issuer's own contract or mint count; look-alike tokens are ignored. Bridged tokens are rejected unless \`allow_bridged\` is set.
+- Results: \`ok: true\` with \`paid\`, or \`ok: false\` with \`code\` (NOT_FOUND, PENDING, NOT_FINAL, FAILED_TX, NO_TRANSFER, UNDERPAID). RPC problems are errors, never a payment verdict.
+- \`claim: true\` with \`order_id\` makes a transaction usable by one order only (HTTP 409 ALREADY_CLAIMED otherwise).
+
+## Docs
+
+${docs.map(d => `- [${d.title}](${origin}${d.path}): ${d.desc}`).join("\n")}
+
+## API
+
+- [OpenAPI 3.1 specification](${origin}/openapi.json): machine-readable description of every endpoint
+- [Postman collection](${origin}/postman.json): import into Postman, Bruno or Insomnia
+- [Chains and tokens (JSON)](${origin}/v1/chains): every supported network, token address and decimals
+- [Receipt public keys (JWKS)](${origin}/.well-known/paidonchain-keys.json)
+
+## Optional
+
+- [Chain directory](${origin}/chains)
+- [Pricing](${origin}/pricing)
+- [Status](${origin}/status)
+- [Source code](https://github.com/orja12/paidonchain)
+`;
+}

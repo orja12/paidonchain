@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// PaidOnChain Cloud: double-claim ledger.
+//
+// One SQLite-backed Durable Object per API account. A (chain, tx) pair can be claimed by exactly one
+// order_id. Durable Objects process one request at a time and SQL calls are synchronous, so the
+// check-and-insert in claim() is atomic: two concurrent requests for the same tx cannot both win.
+// Runs on the Workers Free plan (SQLite storage backend, declared with new_sqlite_classes).
+
+const MAX_LIST = 100;
+
+export class Ledger {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS claims (
+      chain TEXT NOT NULL,
+      tx TEXT NOT NULL,
+      order_id TEXT NOT NULL,
+      claimed_at INTEGER NOT NULL,
+      result TEXT NOT NULL,
+      receipt TEXT,
+      PRIMARY KEY (chain, tx)
+    )`);
+    this.sql.exec("CREATE INDEX IF NOT EXISTS claims_by_time ON claims (claimed_at DESC)");
+  }
+
+  row(r) {
+    return r ? { chain: r.chain, tx: r.tx, order_id: r.order_id, claimed_at: new Date(r.claimed_at).toISOString(), result: JSON.parse(r.result), receipt: r.receipt ? JSON.parse(r.receipt) : null } : null;
+  }
+
+  get(chain, tx) {
+    return this.row(this.sql.exec("SELECT * FROM claims WHERE chain = ? AND tx = ?", chain, tx).toArray()[0]);
+  }
+
+  /** Atomically claim (chain, tx) for order_id. Returns { status: "new" | "existing" | "conflict", claim }. */
+  claim({ chain, tx, order_id, result, receipt }) {
+    // No await between the lookup and the insert: inside a Durable Object this block cannot interleave.
+    const existing = this.get(chain, tx);
+    if (existing) return { status: existing.order_id === order_id ? "existing" : "conflict", claim: existing };
+    this.sql.exec("INSERT INTO claims (chain, tx, order_id, claimed_at, result, receipt) VALUES (?, ?, ?, ?, ?, ?)",
+      chain, tx, order_id, Date.now(), JSON.stringify(result), receipt ? JSON.stringify(receipt) : null);
+    return { status: "new", claim: this.get(chain, tx) };
+  }
+
+  release(chain, tx) {
+    const before = this.get(chain, tx);
+    if (before) this.sql.exec("DELETE FROM claims WHERE chain = ? AND tx = ?", chain, tx);
+    return before;
+  }
+
+  list(limit = 50, before = null) {
+    const n = Math.min(Math.max(1, Number(limit) || 50), MAX_LIST);
+    const rows = before == null
+      ? this.sql.exec("SELECT * FROM claims ORDER BY claimed_at DESC LIMIT ?", n).toArray()
+      : this.sql.exec("SELECT * FROM claims WHERE claimed_at < ? ORDER BY claimed_at DESC LIMIT ?", Number(before), n).toArray();
+    return rows.map(r => this.row(r));
+  }
+
+  count() {
+    return this.sql.exec("SELECT COUNT(*) AS n FROM claims").toArray()[0].n;
+  }
+
+  // Internal fetch interface used by the Worker (the Durable Object is never exposed publicly).
+  async fetch(req) {
+    const url = new URL(req.url);
+    const body = req.method === "POST" ? await req.json() : null;
+    const q = url.searchParams;
+    let out;
+    switch (url.pathname) {
+      case "/get": out = { claim: this.get(q.get("chain"), q.get("tx")) }; break;
+      case "/claim": out = this.claim(body); break;
+      case "/release": out = { released: this.release(body.chain, body.tx) }; break;
+      case "/list": out = { claims: this.list(q.get("limit"), q.get("before")), total: this.count() }; break;
+      default: return new Response("not found", { status: 404 });
+    }
+    return Response.json(out);
+  }
+}
+
+/** Client used by the Worker. Returns null when the LEDGER binding is not configured (e.g. a self-hosted deploy without it). */
+export function ledgerFor(env, accountId) {
+  const ns = env && env.LEDGER;
+  if (!ns) return null;
+  const stub = ns.get(ns.idFromName("acct:" + accountId));
+  const call = async (path, body) => {
+    const r = await stub.fetch("https://ledger.internal" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined);
+    if (!r.ok) throw new Error("ledger " + r.status);
+    return r.json();
+  };
+  return {
+    get: (chain, tx) => call(`/get?chain=${encodeURIComponent(chain)}&tx=${encodeURIComponent(tx)}`).then(x => x.claim),
+    claim: rec => call("/claim", rec),
+    release: (chain, tx) => call("/release", { chain, tx }).then(x => x.released),
+    list: (limit, before) => call(`/list?limit=${encodeURIComponent(limit ?? 50)}` + (before != null ? `&before=${encodeURIComponent(before)}` : "")),
+  };
+}

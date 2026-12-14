@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import W, { TREASURY, FREE_PER_MONTH } from "../worker/index.js";
+import W from "../worker/index.js";
+import { TREASURY, FREE_PER_MONTH } from "../worker/app.js";
 import { PAGE_PATHS, DOC_PAGES } from "../worker/site/index.js";
 import { CHAINS, TRANSFER_TOPIC } from "../src/index.js";
 

@@ -44,7 +44,8 @@ export function playground() {
 <div class="row2">
 <label><span>API key <small>(stays in this page)</small></span><input id="v-key" type="password" placeholder="poc_…" autocomplete="off"></label>
 <label><span>order_id <small>(returns a receipt)</small></span><input id="v-order" placeholder="demo-1042" autocomplete="off"></label>
-</div></fieldset>
+</div>
+<label class="chk"><input type="checkbox" id="v-claim"> <span>Claim this transaction for the order_id (<a href="/docs/api#double-claim-protection">double-claim protection</a>)</span></label></fieldset>
 <div class="acts"><button class="btn primary" type="submit" id="v-go">Verify</button><button class="btn" type="button" id="v-demo">Load a recent real transfer (demo)</button></div>
 </form>
 <div class="out" aria-live="polite"><div class="bar"><span class="dot" id="v-dot"></span><span id="v-status">No result yet</span></div><pre id="v-out"></pre></div>

@@ -255,16 +255,16 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Shipped
 
+- **Hosted API (December 2026):** double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
 - **v0.3:** 24 EVM networks, Solana, Tron and Bitcoin; USDC, USDT, EURC, DAI and native coins; bridged-token opt-in; testnets; chain directory
 - **v0.2:** Ed25519-signed receipts (hosted key \`poc-2026-12\`), RPC failover and timeouts, finality options, TypeScript types, new docs site
 
 ## Now
 
-- Managed double-claim protection: an atomic ledger so one \`(chain, tx)\` can only be claimed once per account
 - Confirmation watcher with signed webhooks, retries and delivery logs
 - Hosted, non-custodial checkout pages and an embeddable button
 - Merchant console: keys, usage, history, webhooks, exports
-- OpenAPI 3.1 spec and \`llms.txt\`
+- Printable receipts that pair the PDF-ready page with the signed JSON
 
 ## Next
 
@@ -289,6 +289,17 @@ export const CHANGELOG = `
 # Changelog
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
+
+## Hosted API (2026-12-15)
+
+Server-side only; no library release needed.
+
+**Added**
+- Double-claim protection (beta): \`"claim": true\` with \`order_id\` on \`POST /v1/verify\`. One \`(chain, tx)\` per order and API key, enforced atomically; reuse returns HTTP 409 \`ALREADY_CLAIMED\` with the original \`order_id\` and receipt, unbilled. New \`GET /v1/claims\` and \`POST /v1/claims/release\`
+- \`/openapi.json\` (OpenAPI 3.1), \`/postman.json\` (Postman v2.1, also imports into Bruno and Insomnia), \`/llms.txt\`
+- \`/status\`: live checks of the API, signing keys, claims ledger and every public RPC, run in your browser
+- \`/v1/health\` reports \`claims.enabled\`
+- Licensing: managed-service features live in \`cloud/\` under AGPL-3.0-only; the library and core stay MIT ([LICENSING.md](https://github.com/orja12/paidonchain/blob/main/LICENSING.md))
 
 ## v0.3.0 (2026-12, npm release pending)
 
@@ -342,7 +353,7 @@ export const FAQ = [
   ["Does PaidOnChain hold or route my money?", "No. Buyers pay your address directly. PaidOnChain only reads public blockchain data and cannot move funds."],
   ["Which tokens and chains are supported?", "USDC, USDT, EURC and DAI where the issuer deploys them natively, plus native coins, on 24 EVM networks, Solana, Tron and Bitcoin. Bridged tokens (such as Binance-Peg USDT) are supported when you opt in. See the <a href=\"/chains\">chain directory</a>. Any other ERC-20/SPL/TRC-20 token works with its address and decimals."],
   ["Can a buyer fake a payment with a token called \"USDC\"?", "No. Only transfers emitted by the canonical USDC contract count. A look-alike token produces <code>NO_TRANSFER</code>."],
-  ["Can one transaction pay for two orders?", "Not if you follow the <a href=\"/docs/idempotent-order-fulfillment\">idempotent fulfillment</a> pattern. The verifier can't know about your orders, so the unique constraint has to live in your database. Signed receipts make reuse easy to spot, but they don't block it."],
+  ["Can one transaction pay for two orders?", "Not with the hosted API's <a href=\"/docs/api#double-claim-protection\">double-claim protection</a>: send <code>claim: true</code> with an <code>order_id</code>, and a transaction already used by another order returns <code>ALREADY_CLAIMED</code> with the original order and receipt. With the library alone, put a unique constraint on <code>(chain, tx)</code> in your database (see <a href=\"/docs/idempotent-order-fulfillment\">idempotent fulfillment</a>)."],
   ["What is a signed receipt for?", "It's a portable, signed record of what the verifier answered for a given order and transaction at a given time. You can store it, show it in a dispute, or pass it to another system that checks it offline. See <a href=\"/docs/receipts\">Signed receipts</a>."],
   ["Do I need the hosted API?", "No. The free MIT library does the same checks from your own server or browser. The hosted API saves you managing RPC endpoints and issues signed receipts."],
   ["Is there an SLA?", "No. The hosted API is best effort and runs on Cloudflare Workers with public RPC endpoints. For critical volume, self-host and use your own RPC provider."],
@@ -399,7 +410,7 @@ We'll note changes to this policy in the [changelog](/changelog).
 export const TERMS = `
 # Terms of use
 
-Last updated: 14 December 2026. These terms cover the hosted PaidOnChain API and this website, which are run by an individual open-source maintainer as a best-effort service. "We" below means that maintainer. The source code is licensed separately under the [MIT license](/legal/license).
+Last updated: 14 December 2026. These terms cover the hosted PaidOnChain API and this website, which are run by an individual open-source maintainer as a best-effort service. "We" below means that maintainer. The source code is licensed separately (MIT for the library and core, AGPL-3.0-only for managed-service features; see [Licenses](/legal/license)).
 
 ## The service
 

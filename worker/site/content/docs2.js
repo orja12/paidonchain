@@ -137,11 +137,14 @@ npx wrangler kv namespace create KV         # copy the printed id into wrangler.
 npx wrangler deploy
 \`\`\`
 
-\`wrangler.toml\` binds one KV namespace as \`KV\` (API keys, monthly usage, rate-limit counters, redeemed credit transactions; keys are prefixed \`poc:\`).
+\`wrangler.toml\` binds:
+
+- one KV namespace as \`KV\` (API keys, monthly usage, rate-limit counters, redeemed credit transactions; keys are prefixed \`poc:\`);
+- a SQLite-backed Durable Object class \`Ledger\` as \`LEDGER\` for double-claim protection. This works on the Workers Free plan. The class lives in \`cloud/\` (AGPL-3.0-only). Remove the \`[[durable_objects.bindings]]\` and \`[[migrations]]\` blocks to deploy without it; \`claim: true\` then answers \`CLAIMS_UNAVAILABLE\`.
 
 ## Configure
 
-The hosted service's billing constants live at the top of \`worker/index.js\`: \`TREASURY\` (the address credits are paid to), \`FREE_PER_MONTH\`, \`CHECKS_PER_USDC\`, \`MIN_PURCHASE_USDC\`. **Change \`TREASURY\` to your own address** (or remove the \`/v1/credits\` route) before you deploy your own copy.
+The hosted service's billing constants live at the top of \`worker/app.js\`: \`TREASURY\` (the address credits are paid to), \`FREE_PER_MONTH\`, \`CHECKS_PER_USDC\`, \`MIN_PURCHASE_USDC\`. **Change \`TREASURY\` to your own address** (or remove the \`/v1/credits\` route) before you deploy your own copy.
 
 | Variable | Kind | Purpose |
 |---|---|---|
@@ -175,7 +178,7 @@ In the Cloudflare dashboard: Workers & Pages → your Worker → Settings → Do
 
 ## Keep the docs site, or not
 
-The Worker also serves this documentation site. If you only want the API, you can delete the \`route\` call at the end of \`worker/index.js\`; the API routes don't depend on it.
+The Worker also serves this documentation site. If you only want the API, you can delete the \`route\` call at the end of \`worker/app.js\`; the API routes don't depend on it.
 ` },
 
 { path: "/docs/security", title: "Security, threat model & limits", desc: "What PaidOnChain guarantees and what it doesn't: fake tokens, decimals, reorgs, double claims, RPC trust, key rotation, custody, refunds and taxes.", body: `
@@ -236,6 +239,9 @@ Please open a [GitHub security advisory](${GH}/security/advisories/new) or an is
 # Idempotent order fulfillment
 
 This is the one pattern every integration needs. Verification tells you a transfer happened. Idempotency makes sure **one transfer pays for at most one order, exactly once**, even with retries, double clicks and concurrent requests.
+
+> [!NOTE]
+> Using the hosted API? Send \`"claim": true\` with your \`order_id\` and the API enforces "one transaction, one order" for you, atomically ([double-claim protection](/docs/api#double-claim-protection)). Keeping the database constraint below as well is still recommended.
 
 ## The rule
 

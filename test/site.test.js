@@ -65,10 +65,10 @@ test("docs state the same chains, contracts and limits as the code", async () =>
   const chains = pages.get("/docs/chains").t;
   for (const c of Object.values(CHAINS)) { for (const t of Object.values(c.tokens)) assert.ok(chains.includes(t.address), c.key + " " + t.address); if (c.id) assert.ok(chains.includes(String(c.id)), c.key); for (const u of c.rpcs) assert.ok(chains.includes(u), u); }
   const api = pages.get("/docs/api").t;
-  const workerSrc = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  const workerSrc = readFileSync(new URL("../worker/app.js", import.meta.url), "utf8");
   const codes = new Set([...workerSrc.matchAll(/err\("([A-Z_]+)"/g)].map(m => m[1]));
   for (const c of codes) assert.ok(api.includes(c), "API reference documents " + c);
-  for (const c of ["NOT_FOUND", "PENDING", "NOT_FINAL", "FAILED_TX", "NO_TRANSFER", "UNDERPAID", "RPC_TIMEOUT", "RPC_BAD_RESPONSE", "SIGNING_DISABLED", "SIGNING_ERROR"]) assert.ok(api.includes(c), c);
+  for (const c of ["NOT_FOUND", "PENDING", "NOT_FINAL", "FAILED_TX", "NO_TRANSFER", "UNDERPAID", "RPC_TIMEOUT", "RPC_BAD_RESPONSE", "SIGNING_DISABLED", "SIGNING_ERROR", "ALREADY_CLAIMED"]) assert.ok(api.includes(c), c);
   const receipts = pages.get("/docs/receipts").t;
   const rsrc = readFileSync(new URL("../src/receipts.js", import.meta.url), "utf8");
   for (const r of new Set([...rsrc.matchAll(/fail\("([A-Z_]+)"/g)].map(m => m[1]))) assert.ok(receipts.includes(r), "receipts doc lists " + r);
@@ -106,7 +106,8 @@ test("strict CSP: no inline scripts or styles anywhere in the pages", () => {
     const csp = h.get("content-security-policy");
     assert.match(csp, /script-src 'self';/, p); assert.match(csp, /style-src 'self';/, p); assert.match(csp, /frame-ancestors 'none'/, p);
     assert.ok(!/unsafe-inline|unsafe-eval/.test(csp), p + " CSP");
-    assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/.test(t), p + " has an inline <script>");
+    assert.ok(!/<script(?![^>]*\ssrc=)(?![^>]*type="application\/ld\+json")[^>]*>/.test(t), p + " has an inline <script>");
+    for (const m of t.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(m[1]);   // JSON-LD must be valid JSON
     assert.ok(!/<style[\s>]/.test(t) && !/\sstyle="/.test(t), p + " has inline styles");
   }
 });

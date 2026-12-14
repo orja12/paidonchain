@@ -6,7 +6,7 @@
   function cur() { var t = root.getAttribute("data-theme"); if (t) return t; return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
   function label() { if (!btn) return; var d = cur() === "dark"; btn.setAttribute("aria-label", "Switch to " + (d ? "light" : "dark") + " theme"); btn.innerHTML = d ? SUN : MOON; }
   function announce() { window.dispatchEvent(new CustomEvent("poc-theme", { detail: cur() })); }
-  if (btn) { label(); btn.addEventListener("click", function () { var n = cur() === "dark" ? "light" : "dark"; var go = function () { root.setAttribute("data-theme", n); try { localStorage.setItem("poc-theme", n); } catch (e) {} label(); announce(); }; if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(go); else go(); }); }
+  if (btn) { label(); btn.addEventListener("click", function () { var n = cur() === "dark" ? "light" : "dark"; var go = function () { root.setAttribute("data-theme", n); try { localStorage.setItem("poc-theme", n); } catch (e) {} label(); announce(); }; if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) { var vt = document.startViewTransition(go); var q = function () {}; if (vt) { if (vt.ready) vt.ready.catch(q); if (vt.finished) vt.finished.catch(q); if (vt.updateCallbackDone) vt.updateCallbackDone.catch(q); } } else go(); }); }
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { if (!root.getAttribute("data-theme")) { label(); announce(); } });
 
   var mb = document.getElementById("menu"), nav = document.getElementById("mainnav");

@@ -394,3 +394,14 @@ td code{overflow-wrap:normal}
 @media (max-width:1100px){.tiers.tiers4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.tiers.tiers4{grid-template-columns:minmax(0,1fr)}}
 #calculator{padding-top:10px;padding-bottom:10px}
+/* status page */
+.status h2{margin:34px 0 12px}
+.st-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface)}
+.st-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 16px;border-top:1px solid var(--line)}
+.st-row:first-child{border-top:0}
+.st-row b{display:block;font-size:15px}
+.st-row small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.st-val{display:flex;align-items:center;gap:8px;margin:0;font-size:13.5px;text-align:right;color:var(--ink2)}
+.rpc-list .st-val{cursor:pointer}
+@media (max-width:560px){.st-row{flex-direction:column;align-items:flex-start}.st-val{text-align:left}}
+.page-head .acts{margin-top:20px;align-items:center}

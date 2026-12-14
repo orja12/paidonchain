@@ -60,7 +60,7 @@ Send your key as a bearer token: \`authorization: Bearer poc_…\`. Create a key
 
 ## POST /v1/verify
 
-Verify that a transaction paid at least \`min_amount\` USDC to \`to\`.
+Verify that a transaction paid at least \`min_amount\` of \`token\` to \`to\`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -68,12 +68,13 @@ Verify that a transaction paid at least \`min_amount\` USDC to \`to\`.
 | \`token\` | string | no | \`USDC\` (default; BTC on Bitcoin), \`USDT\`, \`EURC\`, \`DAI\`, \`native\`, or a contract/mint address |
 | \`allow_bridged\` | boolean | no | accept bridged/pegged tokens (e.g. Binance-Peg USDT, USDC.e). Default \`false\` |
 | \`decimals\` | integer | no | required only for custom token addresses |
-| \`tx\` | string | yes | \`0x\` + 64 hex characters |
+| \`tx\` | string | yes | transaction hash (EVM: \`0x\` + 64 hex), Solana signature, or Tron/Bitcoin txid |
 | \`to\` | string | yes | your receiving address |
-| \`min_amount\` | string | yes | decimal USDC, up to 6 decimals, e.g. \`"19.5"\` (\`minAmount\` also accepted) |
+| \`min_amount\` | string | yes | decimal amount in the token's units, up to its decimals, e.g. \`"19.5"\` (\`minAmount\` also accepted) |
 | \`min_confirmations\` | integer | no | default per chain (3 on Base/Arbitrum, 12 on Ethereum; see [chains](/docs/chains)); values outside 1-64 are clamped |
 | \`finality\` | string | no | \`latest\` (default), \`safe\` or \`finalized\`: also require the block to be at or below the chain's tagged block |
 | \`order_id\` | string | no | 1-128 printable ASCII characters. When present, the response includes a signed receipt |
+| \`claim\` | boolean | no | \`true\` reserves this \`(chain, tx)\` for \`order_id\` once it is paid; see [double-claim protection](#double-claim-protection). Requires \`order_id\` |
 
 ### Response (HTTP 200)
 
@@ -125,6 +126,30 @@ When \`ok\` is \`false\`, \`code\` and \`reason\` explain why:
 
 Receipts are issued for failed checks too (\`ok: false\` with a \`code\`), so you can prove what the verifier answered. If the server has no signing key configured, the response contains \`"receipt": null\` and \`"receipt_error": "SIGNING_DISABLED"\`; check \`GET /v1/health\` → \`receipts.enabled\`. If signing fails unexpectedly, you get \`"receipt_error": "SIGNING_ERROR"\`; the verification result itself is still valid and billed normally. See [Signed receipts](/docs/receipts).
 
+## Double-claim protection
+
+A buyer can paste the same transaction into two orders. Pass \`"claim": true\` with an \`order_id\` and the API keeps an atomic ledger per API key: a paid \`(chain, tx)\` belongs to exactly one \`order_id\`.
+
+\`\`\`bash
+curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/verify \\
+  -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
+  -d '{"chain":"base","tx":"0x…","to":"0xYou","min_amount":"19","order_id":"1042","claim":true}'
+\`\`\`
+
+| Situation | Response | Billed |
+|---|---|---|
+| First successful verification | HTTP 200, \`"claim": { "status": "new", "claimed_at": "…" }\` | yes |
+| Same \`order_id\` again (retries, webhooks) | HTTP 200 with the stored result and receipt, \`"claim": { "status": "existing" }\` | no |
+| Different \`order_id\` | HTTP 409 \`ALREADY_CLAIMED\` with the original \`order_id\`, \`claimed_at\` and signed \`receipt\` | no |
+| Not paid (\`UNDERPAID\`, \`PENDING\`, …) | the normal result; nothing is claimed, so the buyer can retry | yes |
+
+- Claimed transactions are answered from the ledger without calling an RPC.
+- Concurrent requests for the same transaction cannot both win: the claim is a single atomic step.
+- Claims are per API key. Two merchants with different keys never see each other's claims.
+- Hex transaction ids are matched case-insensitively; Solana signatures exactly.
+- To undo a claim (a refund, a test), call \`POST /v1/claims/release\`.
+- Status: beta, included with every key while it is in beta. Your own database constraint is still a good second line of defence (see [idempotent fulfillment](/docs/idempotent-order-fulfillment)).
+
 ## Errors (HTTP 4xx/5xx)
 
 Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_id": "…" }\`. None of these are billed.
@@ -133,14 +158,19 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 |---|---|---|
 | 400 | \`BAD_REQUEST\` | body is not a JSON object |
 | 400 | \`BAD_TX\`, \`BAD_TO\`, \`BAD_AMOUNT\`, \`BAD_CHAIN\`, \`BAD_TOKEN\`, \`BAD_DECIMALS\`, \`BAD_FINALITY\`, \`BAD_CONFIRMATIONS\`, \`BAD_ORDER_ID\`, \`UNSUPPORTED\` | invalid field |
+| 400 | \`BAD_CLAIM\` | \`claim\` is not a boolean, or \`claim: true\` without \`order_id\` |
 | 400 | \`BRIDGED_TOKEN\` | the token is a bridged/pegged representation; pass \`allow_bridged: true\` to accept it |
 | 401 | \`UNAUTHORIZED\` | missing or unknown API key |
 | 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
 | 404 | \`NOT_FOUND\` | unknown route |
+| 405 | \`METHOD_NOT_ALLOWED\` | wrong HTTP method for a claims route |
 | 409 | \`TX_USED\` | \`/v1/credits\`: this transaction was already redeemed |
+| 409 | \`ALREADY_CLAIMED\` | \`claim: true\`: the transaction belongs to another \`order_id\` (the response includes it and its receipt) |
 | 413 | \`BODY_TOO_LARGE\` | body over 16 KB |
 | 429 | \`RATE_LIMITED\` | more than 3 keys created from one network in a day |
 | 502 | \`RPC_HTTP\`, \`RPC_ERROR\`, \`RPC_TIMEOUT\`, \`RPC_BAD_RESPONSE\` | the upstream RPC failed; retry with backoff |
+| 501 | \`CLAIMS_UNAVAILABLE\` | this deployment has no claims ledger (self-hosted without the Durable Object binding) |
+| 503 | \`CLAIMS_UNAVAILABLE\` | the claims ledger did not answer; retry |
 | 500 | \`INTERNAL\` | unexpected error; please report the \`request_id\` |
 
 ## Other endpoints
@@ -153,6 +183,9 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`GET /v1/usage\` | key | this month's usage and credits |
 | \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
 | \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin) |
+| \`GET /v1/claims?chain=…&tx=…\` | key | is this transaction claimed, and by which \`order_id\` |
+| \`GET /v1/claims?limit=50&before=…\` | key | your most recent claims, newest first (\`before\`: ISO time for paging) |
+| \`POST /v1/claims/release\` | key | \`{ "chain", "tx" }\`: remove a claim (refunds, tests) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
 
 ## Limits
@@ -273,6 +306,6 @@ If a private key leaks, remove its public key from the published list (receipts 
 
 - **Why Ed25519:** small keys and signatures, deterministic, and available in Web Crypto on Workers, Node 20+, Deno, Bun and current browsers, so verification needs no dependencies.
 - **Why the receipt includes failures:** an \`UNDERPAID\` receipt is as useful in a dispute as an \`ok\` one.
-- **Why there is no server-side dedupe by default:** the API sees API keys, not your orders, and Workers KV is eventually consistent (no unique constraint). A reliable double-claim guard belongs in your own database. An optional server-side dedupe mode is on the [roadmap](/roadmap).
+- **Receipts don't block reuse on their own:** a receipt proves what was verified. To stop one transaction paying for two orders, send \`claim: true\` (hosted API, [double-claim protection](/docs/api#double-claim-protection)), which uses a strongly consistent Durable Object ledger, or keep a unique \`(chain, tx)\` constraint in your own database. Doing both is the most robust.
 ` },
 ];

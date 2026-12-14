@@ -38,13 +38,17 @@ function footer() {
   return `<footer class="bottom"><div class="foot">
 <div class="brand"><a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-f")}<span>PaidOnChain</span></a><p>Verify stablecoin payments on every major chain. Non-custodial, open source, zero runtime dependencies.</p></div>
 ${col("Product", [["Overview", "/"], ["Chains", "/chains"], ["Playground", "/playground"], ["Pricing", "/pricing"], ["Compare", "/compare"], ["Changelog", "/changelog"]])}
-${col("Developers", [["Docs", "/docs"], ["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Self-hosting", "/docs/self-hosting"], ["Use cases", "/use-cases/saas"], ["npm package", NPM]])}
-${col("Trust", [["Security & limits", "/docs/security"], ["FAQ", "/faq"], ["Privacy", "/legal/privacy"], ["Terms", "/legal/terms"], ["License (MIT)", "/legal/license"], ["Third-party notices", "/legal/third-party"]])}
+${col("Developers", [["Docs", "/docs"], ["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Self-hosting", "/docs/self-hosting"], ["OpenAPI spec", "/openapi.json"], ["Use cases", "/use-cases/saas"], ["npm package", NPM]])}
+${col("Trust", [["Status", "/status"], ["Security & limits", "/docs/security"], ["FAQ", "/faq"], ["Privacy", "/legal/privacy"], ["Terms", "/legal/terms"], ["Licenses", "/legal/license"], ["Third-party notices", "/legal/third-party"]])}
 ${col("Community", [["GitHub", GITHUB], ["Issues", GITHUB + "/issues"], ["Roadmap", "/roadmap"], ["Contact", "/contact"]])}
 </div><p class="fine">PaidOnChain verifies payments; it never holds funds. Open source: MIT library and core, AGPL managed features. Not financial, legal or tax advice.</p></footer>`;
 }
 
-export function layout({ title, desc, path, body, noindex = false }) {
+// JSON-LD is a data block (not executed), so it is compatible with script-src 'self'. "<" is escaped so
+// no string inside can close the element.
+const ldJson = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
+
+export function layout({ title, desc, path, body, noindex = false, jsonld = null }) {
   const full = path === "/" ? title : `${title} · PaidOnChain`;
   return `<!DOCTYPE html><html lang="en" class="no-js"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(full)}</title><meta name="description" content="${esc(desc)}">
@@ -54,7 +58,7 @@ export function layout({ title, desc, path, body, noindex = false }) {
 <meta property="og:image" content="${ORIGIN}${ASSETS.og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="PaidOnChain: stablecoin transfers from many chains verified into a signed Ed25519 receipt">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${ORIGIN}${ASSETS.og}">
 <meta name="theme-color" content="#07090c" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)">
-<link rel="icon" href="${ASSETS.icon}" type="image/svg+xml">
+<link rel="icon" href="${ASSETS.icon}" type="image/svg+xml">${jsonld ? "\n" + [].concat(jsonld).map(ldJson).join("") : ""}
 <link rel="preload" href="${ASSETS.fontInter}" as="font" type="font/woff2" crossorigin>
 <script src="${ASSETS.theme}"></script>
 <link rel="stylesheet" href="${ASSETS.css}">

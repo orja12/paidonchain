@@ -23,3 +23,11 @@ test("every cloud/ source file carries the AGPL SPDX header", () => {
     assert.match(readFileSync(f, "utf8").split("\n", 3).join("\n"), /SPDX-License-Identifier: AGPL-3\.0-only/, f);
   }
 });
+
+test("Worker entry module exports only the handler and Durable Object classes", async () => {
+  // With a Durable Object bound, workerd treats every named export of the main module as an entry point
+  // and refuses to start if one is a plain constant or helper.
+  const m = await import("../worker/index.js");
+  assert.deepEqual(Object.keys(m).sort(), ["Ledger", "default"]);
+  assert.equal(typeof m.Ledger, "function");
+});

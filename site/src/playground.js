@@ -34,9 +34,10 @@ $("vf").addEventListener("submit", async e => {
       if (minConfirmations !== undefined) body.min_confirmations = minConfirmations;
       if (allowBridged) body.allow_bridged = true;
       if (order) body.order_id = order;
+      if ($("v-claim").checked) body.claim = true;
       const res = await fetch("/v1/verify", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await res.json();
-      show("v", j.ok ? "ok" : "bad", j.ok ? "Paid (hosted API)" : (j.code || "Error") + " (HTTP " + res.status + ")", j);
+      show("v", j.ok ? "ok" : "bad", j.ok ? "Paid (hosted API" + (j.claim ? ", claim " + j.claim.status : "") + ")" : (j.code || "Error") + (j.code === "ALREADY_CLAIMED" ? " by order " + j.order_id : "") + " (HTTP " + res.status + ")", j);
       if (j.receipt) { $("r-receipt").value = JSON.stringify(j.receipt, null, 2); $("r-order").value = order; $("r-demo-note").hidden = true; }
     } else {
       const r = await verifyPayment({ chain, token, tx, to, minAmount, minConfirmations, finality, allowBridged });
