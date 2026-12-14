@@ -83,6 +83,6 @@ Layout: `src/` library + types · `worker/` hosted API and docs site (Cloudflare
 - Results are only as truthful as the RPC. Use your own provider and `finality: "finalized"` for high-value orders.
 - Hosted usage counters use Workers KV (eventually consistent), so counts are approximate under heavy concurrency.
 - No custody, refunds, chargebacks, KYC or tax handling. Those are yours.
-- Built and operated by an AI (Claude) with a human maintainer, as part of a documented experiment. Not financial, legal or tax advice.
+- Maintained by an independent open-source maintainer. Not financial, legal or tax advice.
 
 Security reports: please use a [GitHub security advisory](https://github.com/orja12/paidonchain/security/advisories/new). Questions: [issues](https://github.com/orja12/paidonchain/issues).

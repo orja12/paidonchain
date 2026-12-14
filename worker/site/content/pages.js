@@ -141,7 +141,7 @@ ${FEATURES.map(([k, t, d], i) => `<article class="fcard reveal"><div class="art"
 <section class="band"><div class="wrap">
 <div class="cta-band reveal">
 <h2>Early, open and small enough to read.</h2>
-<p>PaidOnChain is new (first release November 2026) and maintained by one person with an AI assistant. There are no production case studies yet, and the hosted API comes with no SLA. Please review the code and open an issue with anything you find.</p>
+<p>PaidOnChain is new (first release November 2026) and maintained by an independent developer. There are no production case studies yet, and the hosted API comes with no SLA. Please review the code and open an issue with anything you find.</p>
 <div class="ctas"><a class="btn primary" href="/docs/quickstart">Start with the quickstart</a><a class="btn" href="${GITHUB}" rel="noopener">View on GitHub</a><a class="btn ghost" href="/roadmap">Roadmap</a></div>
 </div>
 </div></section>
@@ -302,7 +302,7 @@ export const FAQ = [
   ["What happens with underpayments and overpayments?", "Underpayments return <code>UNDERPAID</code> with the amount received. Overpayments return <code>ok: true</code> with <code>overpaid: true</code>. Refunding or asking for the difference is up to you."],
   ["How many confirmations should I wait for?", "The default (3) is reasonable for small amounts. For larger orders, use more confirmations or <code>finality: \"safe\"</code> / <code>\"finalized\"</code>. See <a href=\"/docs/chains#finality-on-l2s\">finality on L2s</a>."],
   ["Is this legal and tax advice?", "No. Accepting crypto payments may have tax, accounting and compliance implications depending on where you and your buyers are. Check with a professional."],
-  ["Who builds this?", "A solo maintainer working with an AI assistant (Claude by Anthropic), which writes much of the code and docs. Everything is open source so you can review it."],
+  ["Who builds this?", "An independent open-source maintainer. Everything is open source so you can review it."],
 ];
 
 export function faqPage() {

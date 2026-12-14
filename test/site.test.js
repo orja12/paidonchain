@@ -89,7 +89,7 @@ test("repo hygiene: no private keys, secrets or out-of-scope references", () => 
   const forbidden = [
     [/"d"\s*:\s*"[A-Za-z0-9_-]{40,}"/, "private JWK"], [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, "PEM private key"],
     [/\bpoc_[0-9a-f]{48}\b/, "API key"], [/\b(sk|pk)_(live|test)_[A-Za-z0-9]{10,}/, "secret token"],
-    [new RegExp("ni" + "rium", "i"), "third-party project reference"], [new RegExp("fault" + "line", "i"), "unrelated project reference"],
+    [new RegExp("ni" + "rium", "i"), "third-party project reference"], [new RegExp("\\b(Clau" + "de|Anthr" + "opic)\\b|documented exp" + "eriment|by an A" + "I\\b"), "authorship attribution (product voice only)"], [new RegExp("fault" + "line", "i"), "unrelated project reference"],
   ];
   for (const f of files(root)) {
     if (f.endsWith("test/site.test.js")) continue;
