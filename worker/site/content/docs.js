@@ -3,6 +3,7 @@ const API = "https://paidonchain.alrudaini-omar.workers.dev";
 
 import { WEBHOOKS_DOC } from "./webhooks-doc.js";
 import { CHECKOUT_DOC } from "./checkout-doc.js";
+import { ADOPTION_DOCS } from "./adoption-docs.js";
 export const CORE_DOCS = [
 { path: "/docs/quickstart", title: "Quickstart", desc: "Verify a stablecoin payment on any major chain in one call, with the free MIT library or the hosted API.", body: `
 # Quickstart
@@ -318,4 +319,5 @@ If a private key leaks, remove its public key from the published list (receipts 
 ` },
 WEBHOOKS_DOC,
 CHECKOUT_DOC,
+...ADOPTION_DOCS,
 ];

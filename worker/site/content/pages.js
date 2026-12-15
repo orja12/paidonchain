@@ -197,21 +197,37 @@ export function pricing(c) {
   const minChecks = Number(c.MIN_PURCHASE_USDC) * c.CHECKS_PER_USDC;
   return `<section class="page-head"><div class="wrap"><span class="eyebrow"><span class="pill live">Flat pricing</span> never a percentage of your sales</span>
 <h1>Pricing</h1>
-<p class="lead">Open core. The library and the core Worker are MIT and free forever; managed features are open source under the AGPL. The hosted API charges a flat amount per verification, paid in USDC, and nothing on payment volume.</p>
+<p class="lead">Open core. The library and the core Worker are MIT and free forever; managed features are open source under the AGPL. The hosted API charges a flat amount per verification, paid in USDC. Planned paid plans are tiered flat monthly prices with included request caps. We never take a percentage of your payment volume.</p>
 </div></section><div class="wrap"><div class="tiers tiers4">
 <div class="tier"><span class="pill live">Available</span><h2>Self-hosted</h2><div class="price">$0</div><ul>
 <li>MIT library and Cloudflare Worker</li><li>Unlimited verifications (your RPC limits apply)</li><li>Your own receipt signing key and domain</li><li>Community support via GitHub issues</li></ul>
 <a class="btn" href="/docs/self-hosting">Self-hosting guide</a></div>
 <div class="tier feature"><span class="pill live">Available</span><h2>Hosted</h2><div class="price">${c.FREE_PER_MONTH} free / month</div><ul>
-<li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>All chains and tokens, signed receipts</li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
+<li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>All chains and tokens, signed receipts</li><li>Webhooks, double-claim protection and hosted checkout (beta), within Free plan limits</li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
 <div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Pro</h2><div class="price">Flat monthly</div><ul>
-<li>Higher included volume and rate limits</li><li>Managed double-claim ledger, webhooks and hosted checkout at higher limits</li><li>Email support</li><li>Nothing to buy today: no checkout, no price, no commitments</li></ul>
+<li>A fixed monthly price with an included cap on verifications, watches and checkouts</li><li>Higher limits for webhooks, checkouts and event history</li><li>Email support</li><li>Nothing to buy today: no checkout, no price, no commitments</li></ul>
 <a class="btn" href="${ISSUES}" rel="noopener">Tell us what you need</a></div>
 <div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Business</h2><div class="price">Custom</div><ul>
 <li>Dedicated RPC configuration and limits</li><li>Uptime commitments only once the infrastructure supports them</li><li>Invoicing</li><li>Nothing to buy today</li></ul>
 <a class="btn" href="/contact">Contact</a></div>
 </div></div>
+<section class="wrap fit" aria-labelledby="fit-h">
+<h2 id="fit-h">Who PaidOnChain is for</h2>
+<div class="tiers">
+<div class="tier"><h3>A good fit</h3><ul>
+<li>Crypto-native SaaS and API businesses charging in stablecoins</li>
+<li>Bots and communities (Telegram, Discord) selling access</li>
+<li>Digital goods, licences and downloads</li>
+<li>Pay-per-request APIs and AI agents paying with stablecoins</li>
+<li>Teams that want to <strong>keep</strong> the stablecoins they receive, in their own wallets</li></ul></div>
+<div class="tier"><h3>Not the right tool</h3><ul>
+<li>Merchants who need payouts in fiat to a bank account</li>
+<li>Businesses that need a licensed provider to convert crypto (for example under MiCA in the EU)</li>
+<li>Card payments, chargebacks or buyer KYC</li>
+<li>Buyers paying from any token on any chain (that needs swap and bridge routing)</li></ul>
+<p class="calc-note">For those, a custodial or licensed gateway is the better choice: see our <a href="/compare">comparisons</a>.</p></div>
+</div></section>
 <section class="wrap" id="calculator" aria-labelledby="calc-h">
 <h2 id="calc-h">Fee calculator</h2>
 <p class="lead">Compare a flat per-verification price with a percentage fee on your own numbers. Presets use each provider's published headline rate (see <a href="/compare">comparisons</a> for sources); your real rate may differ.</p>
@@ -265,6 +281,8 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Next
 
+- WooCommerce plugin (a payment gateway built on hosted checkout and signed webhooks)
+- Ready-to-deploy Telegram and Discord paid-access bot templates
 - A small Python package with the same checks and receipt verification
 - More recipes: Express, Hono, Django, Go, PHP
 - Additional chains once issuer-native stablecoins and reliable public RPCs exist
@@ -301,6 +319,11 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - Printable receipts with in-browser signature checks and signed JSON download
 - Renewal links for subscriptions: \`renew_every_days\` creates the next checkout and sends \`checkout.renewal_due\`
 - Events \`checkout.paid\`, \`checkout.expired\`, \`checkout.renewal_due\`
+
+**Docs and site**
+- Recipes: [pay-per-request APIs and AI agents (HTTP 402)](/docs/agents-pay-per-request), [Telegram and Discord paid access](/docs/bot-payment-gating), [Shopify and WooCommerce](/docs/ecommerce-shopify-woocommerce)
+- Pricing: who PaidOnChain is (and is not) for; paid plans described as flat monthly prices with included caps
+- Comparisons: PayRam added (pricing marked as not confirmed from a primary source); Daimo Pay trade-off explained
 
 **Library (next npm release, 0.4.0)**
 - \`verifyWebhook\`, \`signWebhook\`, \`parseSignatureHeader\`

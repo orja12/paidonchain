@@ -187,6 +187,8 @@ Key facts:
 - Only transfers from the issuer's own contract or mint count; look-alike tokens are ignored. Bridged tokens are rejected unless \`allow_bridged\` is set.
 - Results: \`ok: true\` with \`paid\`, or \`ok: false\` with \`code\` (NOT_FOUND, PENDING, NOT_FINAL, FAILED_TX, NO_TRANSFER, UNDERPAID). RPC problems are errors, never a payment verdict.
 - \`claim: true\` with \`order_id\` makes a transaction usable by one order only (HTTP 409 ALREADY_CLAIMED otherwise).
+- Pay-per-request APIs and AI agents: an HTTP 402 pattern with instant API keys (POST /v1/keys, no sign-up) and offline-verifiable receipts: ${origin}/docs/agents-pay-per-request
+- Hosted non-custodial checkout pages, signed webhooks (Ed25519) and a confirmation watcher are available on the hosted API.
 
 ## Docs
 

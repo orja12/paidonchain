@@ -4,9 +4,9 @@ const CHECKED = "14 December 2026";
 const ours = {
   model: "Verification API + open-source library; funds go straight to your wallet",
   custody: "Never custodial",
-  pricing: "Library and self-hosted Worker: free (MIT). Hosted: 100 free checks/month, then 0.001 USDC per check. No percentage of payment volume.",
-  chains: "20+ EVM networks, Solana, Tron, Bitcoin",
-  receipts: "Ed25519-signed verification receipts, verifiable offline",
+  pricing: "Library and self-hosted Worker: free (MIT). Hosted: 100 free checks/month, then 0.001 USDC per check; planned paid plans are flat monthly prices with included caps. Never a percentage of payment volume.",
+  chains: "24 EVM networks, Solana, Tron, Bitcoin",
+  receipts: "Ed25519-signed receipts and webhooks, verifiable offline; hosted checkout pages",
   selfHost: "Yes: one Cloudflare Worker (free plan works)",
   signup: "No sign-up to use the library; hosted API keys are instant",
 };
@@ -47,7 +47,15 @@ export const COMPETITORS = {
     chains: "Many chains and tokens via routing", receipts: "Webhooks", selfHost: "No", signup: "Account",
   }, sources: [["Daimo Pay pricing", "https://pay.daimo.com/pricing"]],
   chooseThem: "you want buyers to pay from any token on any chain and receive one stablecoin on one chain.",
-  chooseUs: "your buyers already hold USDC/USDT on a supported chain and you want verification, receipts and webhooks without a minimum." },
+  chooseUs: "your buyers already hold USDC/USDT on a supported chain and you want verification, receipts and webhooks without a minimum.",
+  note: "The trade-off is deliberate. Daimo Pay routes swaps and bridges so a buyer can pay from almost any token. PaidOnChain does not route funds at all: it verifies the transfer the buyer actually made, to your own address, which keeps the core non-custodial and the library free of dependencies. The cost of that choice is that buyers need a supported token on a supported chain." },
+  payram: { name: "PayRam", them: {
+    model: "Self-hosted crypto payment gateway: software you install and run on your own server", custody: "Non-custodial (runs on your infrastructure)",
+    pricing: "Not confirmed from a primary source: PayRam's pricing page could not be reached on 15 December 2026. PayRam's own articles describe 0% processing fees for self-hosting, with optional paid services; third-party directory listings show 0.5% per transaction. Ask PayRam before relying on either.",
+    chains: "USDT/USDC on EVM chains and Tron, plus other crypto (per PayRam)", receipts: "Self-hosted dashboard and webhooks", selfHost: "Yes: required (your server)", signup: "Self-hosted installation",
+  }, sources: [["PayRam on GitHub", "https://github.com/payram"], ["PayRam: fees for self-hosted payments (PayRam article)", "https://payram.com/blog/understanding-self-hosted-cryptocurrency-payment-processors"], ["SourceForge listing (third-party, 0.5%)", "https://www.sourceforge.net/software/product/PayRam"]],
+  chooseThem: "you want a full gateway on your own server, with its own dashboard and wallet management, and are happy to operate that server.",
+  chooseUs: "you want verification, signed webhooks and hosted checkout without running a server, or a zero-dependency library inside the backend you already have." },
   "request-network": { name: "Request Network", them: {
     model: "Payment-request protocol and API; Request Finance invoicing app", custody: "Non-custodial", pricing: "Protocol fee paid by the payer by default; rate exposed in API responses; capped for large stablecoin payments",
     chains: "Multiple EVM chains", receipts: "On-chain payment references", selfHost: "Protocol is open", signup: "API key",
@@ -83,7 +91,7 @@ Choose ${c.name} if ${c.chooseThem}
 ## When PaidOnChain is the better fit
 
 Choose PaidOnChain if ${c.chooseUs}
-
+${c.note ? `\n## The trade-off\n\n${c.note}\n` : ""}
 ## Sources
 
 ${c.sources.map(([t, u]) => `- [${t}](${u})`).join("\n")}
@@ -112,6 +120,20 @@ export const COMPARE_PATHS = ["/compare", ...Object.keys(COMPETITORS).map(s => "
 
 // ---------------------------------------------------------------- Use cases
 export const USE_CASES = {
+  agents: { title: "Stablecoin payments for AI agents and pay-per-request APIs", desc: "Let AI agents and scripts pay per API call in USDC: HTTP 402 challenge, one transaction per request, instant API keys and Ed25519 receipts they can verify offline.", body: `
+# Payments for AI agents and pay-per-request APIs
+
+Agents and scripts can't fill in card forms or pass KYC, but they can hold a wallet. PaidOnChain gives them a machine-friendly way to pay for what they use.
+
+- **HTTP 402 flow:** your API answers \`402 Payment Required\` with a price and address; the agent pays and retries with \`x-payment: <chain>:<tx>\`. See the [pay-per-request recipe](/docs/agents-pay-per-request), with server code you can paste.
+- **One transaction, one request:** \`claim: true\` makes reuse impossible, atomically, without your own database.
+- **Instant keys:** \`POST /v1/keys\` returns an API key immediately. No sign-up form, no KYC.
+- **Receipts agents can keep:** every paid call can return an Ed25519-signed receipt that anyone can verify offline against the public keys.
+- **Machine-readable docs:** [/llms.txt](/llms.txt), [/openapi.json](/openapi.json) and a [Postman collection](/postman.json).
+- **Fast, cheap chains:** USDC on Base, Arbitrum, Solana and 20+ other networks; pick confirmations per price point.
+
+PaidOnChain only verifies payments to your own address. It never holds funds or routes payments between parties.
+` },
   saas: { title: "Accept stablecoin payments for SaaS", desc: "Sell SaaS plans for USDC or USDT on any major chain: checkout links, verification, signed receipts and idempotent fulfillment.", body: `
 # Stablecoin payments for SaaS
 
