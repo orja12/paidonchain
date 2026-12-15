@@ -14,7 +14,7 @@ const mail = subject => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(su
 const codeBox = (label, lang, src) => `<div class="code"><div class="code-bar"><span>${label}</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>${highlight(src, lang)}</code></pre></div>`;
 
 const STORY = [
-  { kicker: "01 · On-chain transfer", title: "The buyer pays your address. Directly.", body: "Any wallet, on Ethereum, Base, Solana, Tron and 20+ other networks. No processor sits in the middle and nothing is held in custody: USDC moves from the buyer to you, and the chain records an ERC-20 <code>Transfer</code> event.", points: ["Canonical USDC contracts only", "Works with any wallet or exchange withdrawal", "EIP-681 links and QR codes via <code>paymentURI()</code>"],
+  { kicker: "01 · On-chain transfer", title: "The buyer pays your address. Directly.", body: "Any wallet, on Ethereum, Base, Solana, Tron and 20+ other networks. No processor sits in the middle and nothing is held in custody: the stablecoin moves from the buyer to you, and the chain records the transfer.", points: ["Issuer token contracts only (USDC, USDT, EURC, DAI)", "Works with any wallet or exchange withdrawal", "EIP-681 links and QR codes via <code>paymentURI()</code>"],
     tab: "transfer log", lang: "json", code: `{
   "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   "topics": [
