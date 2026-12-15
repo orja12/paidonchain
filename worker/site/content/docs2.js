@@ -12,9 +12,6 @@ npm install paidonchain
 
 ES module, zero runtime dependencies, MIT. Ships TypeScript declarations. Uses only \`fetch\` and Web Crypto: Node 20+ (Node 18 for EVM-only use), Cloudflare Workers, Deno, Bun and modern browsers.
 
-> [!NOTE]
-> Multi-chain support (v0.3.0) is live on the hosted API and in the playground; the npm release of 0.3.0 follows shortly. \`npm install paidonchain\` gives 0.2.0 (Base and Arbitrum USDC) until then. See the [changelog](/changelog).
-
 ## verifyPayment(options)
 
 \`\`\`ts

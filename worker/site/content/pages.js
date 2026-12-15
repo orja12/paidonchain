@@ -301,7 +301,7 @@ Server-side only; no library release needed.
 - \`/v1/health\` reports \`claims.enabled\`
 - Licensing: managed-service features live in \`cloud/\` under AGPL-3.0-only; the library and core stay MIT ([LICENSING.md](https://github.com/orja12/paidonchain/blob/main/LICENSING.md))
 
-## v0.3.0 (2026-12, npm release pending)
+## v0.3.0 (2026-12-15, on npm)
 
 **Added**
 - Multi-chain verification: 24 EVM mainnets (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), Solana (SPL), Tron (TRC-20) and Bitcoin, plus Ethereum, Base and Arbitrum Sepolia for sandbox testing
@@ -310,6 +310,7 @@ Server-side only; no library release needed.
 - Per-chain default confirmations and finality rules; Solana commitment levels; Tron solidified blocks
 - \`GET /v1/chains\`, \`resolveToken()\`, \`listChains()\`, \`REGISTRY\`; Solana Pay and BIP-21 links from \`paymentURI()\`
 - Self-hosted Worker: \`RPC_<CHAIN>\` environment variables for private RPC providers
+- Solana: requests version-1 transactions (now the majority on mainnet), falling back to version 0 for older RPC nodes
 - Signed receipts include the \`token\`
 - Site: chain directory with live RPC checks, per-chain pages, comparisons, use cases, fee calculator
 
