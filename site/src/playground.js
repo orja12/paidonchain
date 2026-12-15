@@ -1,5 +1,6 @@
 // Playground: in-browser verification on any registry chain (public RPCs), optional hosted API, offline receipt verifier.
 import { verifyPayment, checkVerifyReceipt, signReceipt, publicJwkFrom, REGISTRY, TRANSFER_TOPIC, fromUnits, tronHexToAddress } from "/lib/paidonchain.js";
+import { parseTxInput } from "./txlink.js";
 const $ = id => document.getElementById(id);
 const show = (p, kind, msg, data) => { $(p + "-dot").className = "dot " + kind; $(p + "-status").textContent = msg; $(p + "-out").textContent = data === undefined ? "" : JSON.stringify(data, null, 2); };
 
@@ -19,10 +20,60 @@ function syncChain() {
   $("v-minc-h").textContent = "(default " + c.confirmations + ")";
   $("v-fin").options[1].disabled = c.family !== "evm";
 }
-$("v-chain").addEventListener("change", syncChain); syncChain();
+$("v-chain").addEventListener("change", () => { syncChain(); hint(""); refreshSets(); }); syncChain();
+
+// Inline hint under the transaction field
+function hint(msg, kind = "") { const h = $("v-tx-hint"); h.textContent = msg; h.className = "field-hint" + (kind ? " " + kind : ""); h.hidden = !msg; }
+
+// Smart paste: a block explorer link becomes a clean hash and selects the matching chain
+function readTxField() {
+  const r = parseTxInput($("v-tx").value, REGISTRY);
+  if (r.kind === "link") {
+    $("v-tx").value = r.tx;
+    if ($("v-chain").value !== r.chain) { $("v-chain").value = r.chain; syncChain(); refreshSets(); }
+    hint(`Detected ${REGISTRY[r.chain].name} from ${r.explorer} link`, "ok");
+  } else if (r.kind === "error") hint(r.message, "bad");
+  else if (r.kind === "empty") hint("");
+  return r;
+}
+$("v-tx").addEventListener("input", e => {
+  // act at once on a paste or drop; while typing, wait until the field looks like a finished link
+  const t = e.inputType || "";
+  if (t.startsWith("insertFromPaste") || t.startsWith("insertFromDrop") || t === "" || /\/(tx|transaction)\/\S{20,}$/.test($("v-tx").value)) readTxField();
+  else if (!$("v-tx").value.trim()) hint("");
+  else if ($("v-tx-hint").classList.contains("bad")) hint("");
+});
+$("v-tx").addEventListener("change", readTxField);
+
+// Collapsed panels say when they hold settings that change the result
+function refreshSets() {
+  const c = REGISTRY[$("v-chain").value], adv = [];
+  if ($("v-bridged").checked) adv.push("bridged tokens allowed");
+  if ($("v-minc").value.trim() !== "") adv.push($("v-minc").value.trim() + " confirmations");
+  if ($("v-fin").value !== "latest") adv.push($("v-fin").value);
+  $("v-adv-set").textContent = adv.length ? "· " + adv.join(", ") : "";
+  const api = [];
+  if ($("v-key").value.trim()) api.push("on: Verify uses your key");
+  if ($("v-order").value.trim()) api.push("order_id set");
+  if ($("v-claim").checked) api.push("claim");
+  $("v-api-set").textContent = api.length ? "· " + api.join(", ") : "";
+  const r = [];
+  if ($("r-key").value.trim()) r.push("custom key");
+  if ($("r-order").value.trim()) r.push("order_id check");
+  $("r-more-set").textContent = r.length ? "· " + r.join(", ") : "";
+  return c;
+}
+for (const id of ["v-bridged", "v-minc", "v-fin", "v-key", "v-order", "v-claim", "r-key", "r-order"]) { $(id).addEventListener("input", refreshSets); $(id).addEventListener("change", refreshSets); }
+function openPanel(id, focusId) {
+  const d = $(id); d.open = true;
+  if (focusId) { const el = $(focusId); el.focus({ preventScroll: false }); el.closest("label")?.classList.remove("pg-flash"); void el.offsetWidth; el.closest("label")?.classList.add("pg-flash"); }
+}
+refreshSets();
 
 $("vf").addEventListener("submit", async e => {
   e.preventDefault();
+  const parsed = readTxField();
+  if (parsed.kind === "error") { $("v-tx").focus(); return show("v", "bad", "Check the transaction field", { message: parsed.message }); }
   const chain = $("v-chain").value, token = $("v-token").value, tx = $("v-tx").value.trim(), to = $("v-to").value.trim(), minAmount = $("v-min").value.trim();
   const mc = $("v-minc").value.trim(), minConfirmations = mc === "" ? undefined : parseInt(mc, 10), finality = $("v-fin").value;
   const allowBridged = $("v-bridged").checked, key = $("v-key").value.trim(), order = $("v-order").value.trim();
@@ -38,13 +89,16 @@ $("vf").addEventListener("submit", async e => {
       const res = await fetch("/v1/verify", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await res.json();
       show("v", j.ok ? "ok" : "bad", j.ok ? "Paid (hosted API" + (j.claim ? ", claim " + j.claim.status : "") + ")" : (j.code || "Error") + (j.code === "ALREADY_CLAIMED" ? " by order " + j.order_id : "") + " (HTTP " + res.status + ")", j);
-      if (j.receipt) { $("r-receipt").value = JSON.stringify(j.receipt, null, 2); $("r-order").value = order; $("r-demo-note").hidden = true; }
+      // a hosted receipt is signed with the published keys: clear any custom key so the check uses them
+      if (j.receipt) { $("r-receipt").value = JSON.stringify(j.receipt, null, 2); $("r-order").value = order; $("r-key").value = ""; $("r-demo-note").hidden = true; refreshSets(); }
     } else {
       const r = await verifyPayment({ chain, token, tx, to, minAmount, minConfirmations, finality, allowBridged });
       show("v", r.ok ? "ok" : "bad", r.ok ? "Paid: " + r.paid + " " + sym + ", " + r.confirmations + " confirmations" : r.code + ": " + (r.reason || ""), r);
     }
   } catch (err) {
-    show("v", "bad", (err && err.code) || "Error", { code: err && err.code, message: String(err && err.message || err) });
+    const code = err && err.code;
+    show("v", "bad", code === "BRIDGED_TOKEN" ? "BRIDGED_TOKEN: tick “Allow bridged/pegged tokens” under Advanced options to accept it" : code || "Error", { code, message: String(err && err.message || err) });
+    if (code === "BRIDGED_TOKEN") openPanel("v-adv", "v-bridged");
   } finally { $("v-go").disabled = false; }
 });
 
@@ -117,7 +171,8 @@ $("v-demo").addEventListener("click", async () => {
     try {
       const f = await FIND[c.family](url, c, token);
       $("v-tx").value = f.tx; $("v-to").value = f.to; $("v-min").value = f.amount;
-      if (c.tokens?.[token]?.kind === "bridged") $("v-bridged").checked = true;
+      if (c.tokens?.[token]?.kind === "bridged") { $("v-bridged").checked = true; $("v-adv").open = true; }
+      hint(""); refreshSets();
       show("v", "", "Demo data loaded: a real transfer from " + f.where + ". Press Verify.");
       return;
     } catch (e) { lastErr = e; }
@@ -133,15 +188,33 @@ $("rf").addEventListener("submit", async e => {
   e.preventDefault();
   let receipt, keyOpt;
   try { receipt = JSON.parse($("r-receipt").value); } catch { return show("r", "bad", "Receipt is not valid JSON"); }
-  try { keyOpt = parseKeys($("r-key").value); } catch { return show("r", "bad", "Public key is not valid JSON"); }
+  // An empty key field means: use PaidOnChain's published keys. A pasted JWK/JWKS is used as is (works offline).
+  let source;
+  if ($("r-key").value.trim()) {
+    try { keyOpt = parseKeys($("r-key").value); } catch { openPanel("r-more", "r-key"); return show("r", "bad", "Public key is not valid JSON"); }
+    source = "your key";
+  } else {
+    show("r", "wait", "Fetching PaidOnChain's published keys…");
+    let j;
+    try { const res = await fetch("/.well-known/paidonchain-keys.json"); if (!res.ok) throw new Error("HTTP " + res.status); j = await res.json(); }
+    catch (err) { return show("r", "bad", "Couldn't load PaidOnChain's published keys. Paste a key under Custom key & options to check offline.", { message: String(err.message) }); }
+    if (!j.keys || !j.keys.length) return show("r", "bad", "No published keys on this deployment: hosted signing isn't enabled. Paste the issuer's key under Custom key & options.", j);
+    keyOpt = { keys: j };
+    source = "PaidOnChain's published keys";
+  }
   const orderId = $("r-order").value.trim();
   const res = await checkVerifyReceipt(receipt, { ...keyOpt, ...(orderId ? { orderId } : {}) });
-  show("r", res.valid ? "ok" : "bad", res.valid ? "Valid signature" + (orderId ? " and order_id matches" : "") + (res.payload.ok ? ": payment verified" : ": signed, but the check returned " + res.payload.code) : "Invalid: " + res.reason, res);
+  let msg = res.valid ? "Valid signature" + (orderId ? " and order_id matches" : "") + (res.payload.ok ? ": payment verified" : ": signed, but the check returned " + res.payload.code) : "Invalid: " + res.reason;
+  msg += " (checked with " + source + ")";
+  if (!res.valid && /KEY|KID/i.test(res.reason || "")) msg += source === "your key"
+    ? ". The key under Custom key & options doesn't match this receipt; clear it to use PaidOnChain's published keys."
+    : ". Not signed by PaidOnChain? Paste the issuer's key under Custom key & options.";
+  show("r", res.valid ? "ok" : "bad", msg, res);
 });
 $("r-keys").addEventListener("click", async () => {
   try {
     const j = await (await fetch("/.well-known/paidonchain-keys.json")).json();
-    $("r-key").value = JSON.stringify(j, null, 2);
+    $("r-key").value = JSON.stringify(j, null, 2); refreshSets();
     show("r", j.keys && j.keys.length ? "" : "bad", j.keys && j.keys.length ? "Loaded " + j.keys.length + " published key(s)" : "No published keys yet: hosted signing is not enabled", j);
   } catch (err) { show("r", "bad", "Couldn't load keys", { message: String(err.message) }); }
 });
@@ -155,7 +228,8 @@ $("r-demo").addEventListener("click", async () => {
     $("r-receipt").value = JSON.stringify(receipt, null, 2);
     $("r-key").value = JSON.stringify({ keys: [publicJwkFrom(priv, kid)] }, null, 2);
     $("r-order").value = "demo-1042"; $("r-demo-note").hidden = false;
-    show("r", "", "Demo receipt generated. Press “Check receipt”, then try “Tamper with order_id”.");
+    $("r-more").open = true; refreshSets();   // the demo is signed with a throwaway key, shown here instead of the published keys
+    show("r", "", "Demo receipt generated with a throwaway key (filled in under Custom key & options). Press “Check receipt”, then try “Tamper with order_id”.");
   } catch (err) { show("r", "bad", "This browser doesn't support Ed25519 in Web Crypto", { message: String(err.message) }); }
 });
 $("r-tamper").addEventListener("click", () => {

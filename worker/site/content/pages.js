@@ -316,6 +316,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - Fixed: after a renewal paid during the grace period, the next renewal link now follows the plan's due date instead of the payment date
 - \`DELETE /v1/account\` and *Delete account* in the console: stops plan renewals, then removes all of the account's data and its key
 - [Privacy policy](/legal/privacy) rewritten to list exactly what the hosted API stores and for how long; [Terms](/legal/terms) gain a Paid plans section; [Contact](/contact) has a prefilled Business quote request
+- [Playground](/playground): paste a block explorer link instead of a hash (the chain is picked for you); advanced and hosted-API settings sit in collapsed panels; receipts are checked against the published keys automatically
 - Quickstart covers every supported stablecoin and chain and explains \`claim: true\` for idempotent fulfillment; the docs badge follows the published library version
 
 **Plans and billing**

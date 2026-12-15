@@ -321,7 +321,7 @@ if (!res.valid) throw new Error("receipt rejected: " + res.reason);
 
 \`checkVerifyReceipt\` never throws for a bad receipt. It returns \`{ valid: false, reason }\` with one of: \`MALFORMED\`, \`UNSUPPORTED_VERSION\`, \`UNSUPPORTED_ALG\`, \`KID_MISMATCH\`, \`NO_KEYS\`, \`UNKNOWN_KID\`, \`BAD_SIGNATURE\`, \`ORDER_MISMATCH\`, \`TX_MISMATCH\`, \`CHAIN_MISMATCH\`, \`TO_MISMATCH\`, \`NOT_OK\`, \`FUTURE_DATED\`, \`EXPIRED\`.
 
-You can also verify receipts in the browser, offline: [Playground → Receipt verifier](/playground#receipt).
+You can also verify receipts in the browser: [Playground → Receipt verifier](/playground#receipt) uses the published keys automatically, or checks fully offline with a key you paste.
 
 ## Key rotation
 

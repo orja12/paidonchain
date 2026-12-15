@@ -321,6 +321,25 @@ textarea{min-height:150px;resize:vertical;line-height:1.5}
 textarea.short{min-height:96px}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
+/* playground: collapsed option panels, inline hints */
+details.more{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 14px}
+details.more>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:11px 0;font-size:13.5px;font-weight:600;color:var(--ink2)}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform .2s;flex:none;margin-right:2px}
+details.more[open]>summary::before{transform:rotate(45deg)}
+details.more>summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+details.more[open]{padding-bottom:14px}
+details.more[open]>summary{margin-bottom:4px}
+details.more>:not(summary)+:not(summary){margin-top:12px}
+.more-set{font-weight:500;color:var(--acc);font-size:12.5px}
+.more-set:empty{display:none}
+.pg-note{color:var(--mut);font-size:13px;margin:0;line-height:1.5}
+.field-hint{margin:-7px 0 0;font-size:12.5px;color:var(--mut)}
+.field-hint.ok{color:var(--acc)}
+.field-hint.bad{color:color-mix(in srgb,#d9534f 70%,var(--ink))}
+@keyframes pg-flash{from{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 35%,transparent)}to{box-shadow:0 0 0 3px transparent}}
+.pg-flash{animation:pg-flash 1.6s ease-out}
+@media (prefers-reduced-motion:reduce){.pg-flash{animation:none}details.more>summary::before{transition:none}}
 .out{margin-top:16px;border:1px solid var(--line);border-radius:14px;background:var(--code);min-height:68px;overflow:hidden}
 .out .bar{display:flex;align-items:center;gap:9px;padding:9px 13px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
 .out pre{margin:0;padding:12px 14px;font-size:12.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;color:var(--code-ink)}
