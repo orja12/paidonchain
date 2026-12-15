@@ -30,7 +30,7 @@ await verifyPayment({ chain: "bitcoin", tx: "…", to: "bc1q…", minAmount: "0.
 - Confirmation depth (per-chain default: 3 on Base/Arbitrum, 12 on Ethereum, 19 on Tron, 2 on Bitcoin), optional `safe` / `finalized` status (Solana commitment, Tron solidified blocks).
 - RPC timeouts, failover across endpoints and strict response parsing. RPC problems throw typed `RPC_*` errors and are never reported as "paid" or "unpaid".
 
-Supported (v0.3): **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), **Solana**, **Tron** and **Bitcoin**, plus Ethereum/Base/Arbitrum Sepolia. Tokens: USDC, USDT, EURC, DAI and native coins where the issuer deploys them; every address is listed with its source in the [chain directory](https://paidonchain.alrudaini-omar.workers.dev/chains). Any other token works with its address and `decimals`. Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and browsers.
+Supported: **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), **Solana**, **Tron** and **Bitcoin**, plus Ethereum/Base/Arbitrum Sepolia. Tokens: USDC, USDT, EURC, DAI and native coins where the issuer deploys them; every address is listed with its source in the [chain directory](https://paidonchain.alrudaini-omar.workers.dev/chains). Any other token works with its address and `decimals`. Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and browsers.
 
 ## Hosted API
 
@@ -54,6 +54,16 @@ import { checkVerifyReceipt } from "paidonchain";
 const res = await checkVerifyReceipt(receipt, { keys: jwks, orderId: "1042", requireOk: true });
 // { valid: true, payload } or { valid: false, reason: "BAD_SIGNATURE" | "ORDER_MISMATCH" | "UNKNOWN_KID" | "EXPIRED" | … }
 ```
+
+Webhook deliveries from the hosted API are signed with the same key, so there is no shared secret to store. Since 0.4.0 the library checks them for you:
+
+```js
+import { verifyWebhook } from "paidonchain";
+const v = await verifyWebhook({ body: rawBody, signature: req.headers["paidonchain-signature"], keys: jwks });
+// { valid: true, event } or { valid: false, reason: "MALFORMED" | "NO_KEYS" | "UNKNOWN_KID" | "BAD_SIGNATURE" | "TIMESTAMP_OUT_OF_RANGE" }
+```
+
+Pass the **raw** body string exactly as received. See [Webhooks](https://paidonchain.alrudaini-omar.workers.dev/docs/webhooks).
 
 A receipt is evidence of what was verified. It is **not** a lock: your app must still refuse a transaction it has already accepted (unique `(chain, tx)` in your database). See [Signed receipts](https://paidonchain.alrudaini-omar.workers.dev/docs/receipts) and [Idempotent fulfillment](https://paidonchain.alrudaini-omar.workers.dev/docs/idempotent-order-fulfillment).
 
@@ -91,7 +101,7 @@ The library (`src/`, everything published to npm) and most of this repository ar
 
 - Your app decides which order a payment belongs to, and must refuse a tx it has already accepted.
 - Results are only as truthful as the RPC. Use your own provider and `finality: "finalized"` for high-value orders.
-- Hosted usage counters use Workers KV (eventually consistent), so counts are approximate under heavy concurrency. Claims (`claim: true`) use a Durable Object and are strongly consistent.
+- Hosted usage, credits and claims are kept in per-account Durable Objects and are strongly consistent. Webhooks, checkout and the console are beta.
 - No custody, refunds, chargebacks, KYC or tax handling. Those are yours.
 - Maintained by an independent open-source maintainer. Not financial, legal or tax advice.
 

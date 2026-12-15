@@ -48,7 +48,7 @@ const HOME_LD = {
   "@context": "https://schema.org", "@type": "SoftwareApplication", name: "PaidOnChain", url: ORIGIN_LD + "/",
   applicationCategory: "DeveloperApplication", operatingSystem: "Any (Node.js 20+, Cloudflare Workers, Deno, Bun, browsers)",
   description: "Verify stablecoin payments (USDC, USDT, EURC, DAI and native coins) on EVM chains, Solana, Tron and Bitcoin in one call. Non-custodial, with Ed25519-signed receipts.",
-  softwareVersion: "0.3.0", license: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md",
+  softwareVersion: "0.4.0", license: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "MIT library and self-hosting are free; the hosted API includes 100 free verifications per month." },
   sameAs: ["https://github.com/orja12/paidonchain", "https://www.npmjs.com/package/paidonchain"],
 };
