@@ -82,7 +82,14 @@ export default {
       const u = PAGE_PATHS.map(p => url.origin + p);
       return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${u.map(x => `<url><loc>${x}</loc></url>`).join("")}</urlset>`, { headers: { "content-type": "application/xml" } });
     }
-    if (req.method === "GET" && LIB_SOURCES[path]) return new Response(LIB_SOURCES[path], { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
+    if (req.method === "GET" && LIB_SOURCES[path]) {
+      // The modules import each other without version tags, so every load revalidates (cheap 304s);
+      // a browser never mixes files from two deployments.
+      const etag = '"' + (await sha256(LIB_SOURCES[path])).slice(0, 32) + '"';
+      const h = { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", etag, ...CORS };
+      if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: h });
+      return new Response(LIB_SOURCES[path], { headers: h });
+    }
     if (req.method === "GET" && (path === "/openapi.json" || path === "/postman.json")) {
       const spec = openapi({ origin: url.origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, TREASURY, CREDIT_CHAINS });
       return new Response(JSON.stringify(path === "/openapi.json" ? spec : postman(spec), null, 2), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });

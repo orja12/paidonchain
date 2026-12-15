@@ -133,3 +133,12 @@ test("public/ holds only hashed site assets; API paths always reach the Worker",
   const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(toml, /run_worker_first = \["\/v1\/\*", "\/\.well-known\/\*", "\/lib\/\*"\]/);
 });
+
+test("/lib modules revalidate on every load (ETag + no-cache) so deploys never mix versions", async () => {
+  const env = { KV: { get: async () => null, put: async () => {} } };
+  const r = await W.fetch(new Request("https://x.test/lib/receipts.js"), env);
+  assert.equal(r.status, 200); assert.equal(r.headers.get("cache-control"), "no-cache");
+  const etag = r.headers.get("etag"); assert.match(etag, /^"[0-9a-f]{32}"$/);
+  const r2 = await W.fetch(new Request("https://x.test/lib/receipts.js", { headers: { "if-none-match": etag } }), env);
+  assert.equal(r2.status, 304);
+});
