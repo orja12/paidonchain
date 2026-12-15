@@ -271,6 +271,7 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Shipped
 
+- **Library 0.4.0:** \`verifyWebhook\`, \`signWebhook\` and \`parseSignatureHeader\` with TypeScript types
 - **Hosted API (December 2026):** merchant console and key rotation (beta); hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
 - **v0.3:** 24 EVM networks, Solana, Tron and Bitcoin; USDC, USDT, EURC, DAI and native coins; bridged-token opt-in; testnets; chain directory
 - **v0.2:** Ed25519-signed receipts (hosted key \`poc-2026-12\`), RPC failover and timeouts, finality options, TypeScript types, new docs site
@@ -278,7 +279,6 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 ## Now
 
 - Opening the paid plans: flat monthly prices with included caps, paid in stablecoins
-- Library 0.4.0 on npm with \`verifyWebhook\`
 
 ## Next
 
@@ -333,8 +333,14 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - Pricing: who PaidOnChain is (and is not) for; paid plans described as flat monthly prices with included caps
 - Comparisons: PayRam added (pricing marked as not confirmed from a primary source); Daimo Pay trade-off explained
 
-**Library (next npm release, 0.4.0)**
-- \`verifyWebhook\`, \`signWebhook\`, \`parseSignatureHeader\`
+## v0.4.0 (December 2026, on npm)
+
+**Added**
+- \`verifyWebhook({ body, signature, keys })\`: checks an Ed25519-signed [webhook](/docs/webhooks) delivery against the public JWKS. Returns \`{ valid: true, event }\` or \`{ valid: false, reason }\`; never throws for bad input
+- \`signWebhook\` (the matching signer, for self-hosted deployments), \`parseSignatureHeader\`, \`webhookSigningBytes\`, \`WEBHOOK_DOMAIN\`
+- TypeScript types for all of the above (\`WebhookEvent\`, \`WebhookFailureReason\`)
+
+No breaking changes; \`verifyPayment\` and receipt verification are unchanged from 0.3.0.
 
 ## Hosted API (2026-12-15)
 
