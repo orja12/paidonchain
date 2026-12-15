@@ -1,6 +1,7 @@
 // Playground: in-browser verification on any registry chain (public RPCs), optional hosted API, offline receipt verifier.
 import { verifyPayment, checkVerifyReceipt, signReceipt, publicJwkFrom, REGISTRY, TRANSFER_TOPIC, fromUnits, tronHexToAddress } from "/lib/paidonchain.js";
 import { parseTxInput } from "./txlink.js";
+import { extractReceipt, parsePlaygroundParams, shareQuery, withoutSecrets, MAX_RECEIPT_BYTES } from "./pgshare.js";
 const $ = id => document.getElementById(id);
 const show = (p, kind, msg, data) => { $(p + "-dot").className = "dot " + kind; $(p + "-status").textContent = msg; $(p + "-out").textContent = data === undefined ? "" : JSON.stringify(data, null, 2); };
 
@@ -78,7 +79,7 @@ $("vf").addEventListener("submit", async e => {
   const mc = $("v-minc").value.trim(), minConfirmations = mc === "" ? undefined : parseInt(mc, 10), finality = $("v-fin").value;
   const allowBridged = $("v-bridged").checked, key = $("v-key").value.trim(), order = $("v-order").value.trim();
   const sym = token === "native" ? REGISTRY[chain].native.symbol : token;
-  $("v-go").disabled = true; show("v", "wait", "Checking…");
+  $("v-go").disabled = true; show("v", "wait", "Checking…"); lastReceipt = null; $("v-acts").hidden = true; $("v-handoff").hidden = true; $("v-share-note").textContent = "";
   try {
     if (key) {
       const body = { chain, token, tx, to, min_amount: minAmount, finality };
@@ -89,8 +90,9 @@ $("vf").addEventListener("submit", async e => {
       const res = await fetch("/v1/verify", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await res.json();
       show("v", j.ok ? "ok" : "bad", j.ok ? "Paid (hosted API" + (j.claim ? ", claim " + j.claim.status : "") + ")" : (j.code || "Error") + (j.code === "ALREADY_CLAIMED" ? " by order " + j.order_id : "") + " (HTTP " + res.status + ")", j);
-      // a hosted receipt is signed with the published keys: clear any custom key so the check uses them
-      if (j.receipt) { $("r-receipt").value = JSON.stringify(j.receipt, null, 2); $("r-order").value = order; $("r-key").value = ""; $("r-demo-note").hidden = true; refreshSets(); }
+      // the receipt stays here until the user hands it to Card 2 (nothing they pasted there is overwritten)
+      // on ALREADY_CLAIMED the receipt is the original claim's, so it's checked against that order
+      if (j.receipt) { lastReceipt = { receipt: j.receipt, order: j.code === "ALREADY_CLAIMED" ? (j.order_id || "") : order }; $("v-handoff").hidden = false; }
     } else {
       const r = await verifyPayment({ chain, token, tx, to, minAmount, minConfirmations, finality, allowBridged });
       show("v", r.ok ? "ok" : "bad", r.ok ? "Paid: " + r.paid + " " + sym + ", " + r.confirmations + " confirmations" : r.code + ": " + (r.reason || ""), r);
@@ -99,7 +101,30 @@ $("vf").addEventListener("submit", async e => {
     const code = err && err.code;
     show("v", "bad", code === "BRIDGED_TOKEN" ? "BRIDGED_TOKEN: tick “Allow bridged/pegged tokens” under Advanced options to accept it" : code || "Error", { code, message: String(err && err.message || err) });
     if (code === "BRIDGED_TOKEN") openPanel("v-adv", "v-bridged");
-  } finally { $("v-go").disabled = false; }
+  } finally { $("v-go").disabled = false; $("v-acts").hidden = false; }
+});
+
+// --- One-click handoff: hosted receipt -> Card 2, checked straight away
+let lastReceipt = null, demoKey = "";
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+$("v-handoff").addEventListener("click", () => {
+  if (!lastReceipt) return;
+  $("r-receipt").value = JSON.stringify(lastReceipt.receipt, null, 2);
+  $("r-order").value = lastReceipt.order || "";
+  // receipts from this API are signed with its published keys, so a leftover key would only get in the way
+  let note = "";
+  if ($("r-key").value.trim()) { note = $("r-key").value === demoKey ? "Removed the demo key." : "Cleared your custom key: receipts from this API are signed with its published keys."; $("r-key").value = ""; }
+  $("r-demo-note").hidden = true; refreshSets();
+  $("receipt").scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
+  $("r-receipt").focus({ preventScroll: true });
+  checkReceipt(note);
+});
+
+// --- Shareable link to this check: chain, token, tx, to, amount and advanced options; never the API key, order_id or claim
+$("v-share").addEventListener("click", async () => {
+  const url = location.origin + location.pathname + "?" + shareQuery({ chain: $("v-chain").value, token: $("v-token").value, tx: $("v-tx").value.trim(), to: $("v-to").value.trim(), min: $("v-min").value.trim(), bridged: $("v-bridged").checked, confirmations: $("v-minc").value.trim(), finality: $("v-fin").value });
+  try { await navigator.clipboard.writeText(url); $("v-share-note").textContent = "Link copied. It never includes your API key."; }
+  catch { $("v-share-note").textContent = "Copy this link: " + url; }
 });
 
 async function rpc(url, method, params) {
@@ -184,10 +209,11 @@ function parseKeys(text) {
   const k = JSON.parse(text);
   return Array.isArray(k) || k.keys ? { keys: k } : { publicKey: k };
 }
-$("rf").addEventListener("submit", async e => {
-  e.preventDefault();
+$("rf").addEventListener("submit", e => { e.preventDefault(); checkReceipt(""); });
+async function checkReceipt(note) {
+  const pre = note ? note + " " : "";
   let receipt, keyOpt;
-  try { receipt = JSON.parse($("r-receipt").value); } catch { return show("r", "bad", "Receipt is not valid JSON"); }
+  try { receipt = JSON.parse($("r-receipt").value); } catch { return show("r", "bad", pre + "Receipt is not valid JSON"); }
   // An empty key field means: use PaidOnChain's published keys. A pasted JWK/JWKS is used as is (works offline).
   let source;
   if ($("r-key").value.trim()) {
@@ -209,8 +235,35 @@ $("rf").addEventListener("submit", async e => {
   if (!res.valid && /KEY|KID/i.test(res.reason || "")) msg += source === "your key"
     ? ". The key under Custom key & options doesn't match this receipt; clear it to use PaidOnChain's published keys."
     : ". Not signed by PaidOnChain? Paste the issuer's key under Custom key & options.";
-  show("r", res.valid ? "ok" : "bad", msg, res);
-});
+  show("r", res.valid ? "ok" : "bad", pre + msg, res);
+}
+
+// --- Receipt files: drop onto the textarea, or Upload .json
+async function loadReceiptFile(file) {
+  if (!file) return;
+  if (file.size > MAX_RECEIPT_BYTES) return show("r", "bad", `${file.name} is too large for a receipt (over ${MAX_RECEIPT_BYTES / 1024} KB).`);
+  let text;
+  try { text = await file.text(); } catch (err) { return show("r", "bad", "Couldn't read " + file.name, { message: String(err.message) }); }
+  const r = extractReceipt(text);
+  if (r.error) return show("r", "bad", file.name + ": " + r.error);
+  $("r-receipt").value = JSON.stringify(r.receipt, null, 2);
+  // a downloaded receipt isn't the demo: drop the throwaway key and demo order so the published keys are used
+  let note = "Loaded " + file.name + ".";
+  if (demoKey && $("r-key").value === demoKey) { $("r-key").value = ""; if ($("r-order").value === "demo-1042") $("r-order").value = ""; note += " Removed the demo key."; }
+  $("r-demo-note").hidden = true; refreshSets();
+  checkReceipt(note);
+}
+$("r-upload").addEventListener("click", () => $("r-file").click());
+$("r-file").addEventListener("change", e => { loadReceiptFile(e.target.files[0]); e.target.value = ""; });
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+const drop = $("r-drop");
+drop.addEventListener("dragenter", e => { if (hasFiles(e)) { e.preventDefault(); drop.classList.add("dragging"); } });
+drop.addEventListener("dragover", e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; drop.classList.add("dragging"); } });
+drop.addEventListener("dragleave", e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("dragging"); });
+drop.addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); drop.classList.remove("dragging"); loadReceiptFile(e.dataTransfer.files[0]); });
+// a file dropped next to the box shouldn't make the browser navigate away from the page
+window.addEventListener("dragover", e => { if (hasFiles(e) && !drop.contains(e.target)) e.preventDefault(); });
+window.addEventListener("drop", e => { if (hasFiles(e) && !drop.contains(e.target)) e.preventDefault(); });
 $("r-keys").addEventListener("click", async () => {
   try {
     const j = await (await fetch("/.well-known/paidonchain-keys.json")).json();
@@ -226,7 +279,7 @@ $("r-demo").addEventListener("click", async () => {
     const payload = { iss: "demo (browser)", chain: "base", tx: "0x" + "ab".repeat(32), to: "0x" + "22".repeat(20), min_amount: "19", order_id: "demo-1042", ok: true, code: null, paid: "19", confirmations: 12, block_number: 23000000, checked_at: new Date().toISOString() };
     const receipt = await signReceipt({ payload, key: priv, kid });
     $("r-receipt").value = JSON.stringify(receipt, null, 2);
-    $("r-key").value = JSON.stringify({ keys: [publicJwkFrom(priv, kid)] }, null, 2);
+    $("r-key").value = demoKey = JSON.stringify({ keys: [publicJwkFrom(priv, kid)] }, null, 2);
     $("r-order").value = "demo-1042"; $("r-demo-note").hidden = false;
     $("r-more").open = true; refreshSets();   // the demo is signed with a throwaway key, shown here instead of the published keys
     show("r", "", "Demo receipt generated with a throwaway key (filled in under Custom key & options). Press “Check receipt”, then try “Tamper with order_id”.");
@@ -236,3 +289,24 @@ $("r-tamper").addEventListener("click", () => {
   try { const r = JSON.parse($("r-receipt").value); r.payload.order_id = String(r.payload.order_id) + "-x"; $("r-receipt").value = JSON.stringify(r, null, 2); show("r", "", "order_id changed inside the receipt. Press “Check receipt”."); }
   catch { show("r", "bad", "Paste or generate a receipt first"); }
 });
+
+// --- Pre-filled links: /playground?chain=base&token=USDC&tx=0x…&to=0x…&min=19.5 (plus bridged, confirmations, finality)
+(function prefill() {
+  const p = parsePlaygroundParams(location.search, REGISTRY);
+  // API keys never come from links: if one was put in the URL, take it out of the address bar (and history entry)
+  if (p.hadSecret) history.replaceState(history.state, "", location.pathname + withoutSecrets(location.search) + location.hash);
+  if (!p.any) { if (p.hadSecret) show("v", "bad", "API keys are never read from links. It has been removed from the address bar; paste keys under Use hosted API."); return; }
+  const v = p.values, ignored = [...p.ignored];
+  if (v.chain) { $("v-chain").value = v.chain; syncChain(); }
+  if (v.tx) { $("v-tx").value = v.tx; if (readTxField().kind === "error") ignored.push("tx"); }
+  if (v.token) { if ([...$("v-token").options].some(o => o.value === v.token)) $("v-token").value = v.token; else ignored.push("token"); }
+  if (v.to) $("v-to").value = v.to;
+  if (v.min) $("v-min").value = v.min;
+  if (v.bridged !== undefined) $("v-bridged").checked = v.bridged;
+  if (v.confirmations !== undefined) $("v-minc").value = v.confirmations;
+  if (v.finality) { const o = [...$("v-fin").options].find(x => x.value === v.finality); if (o && !o.disabled) $("v-fin").value = v.finality; else ignored.push("finality"); }
+  if (p.advanced) $("v-adv").open = true;
+  refreshSets();
+  const extra = (ignored.length ? " Ignored invalid " + ignored.join(", ") + "." : "") + (p.hadSecret ? " API keys are never read from links; it was removed from the address bar." : "");
+  show("v", ignored.length || p.hadSecret ? "bad" : "", "Pre-filled from the link. Check the details and press Verify." + extra);
+})();

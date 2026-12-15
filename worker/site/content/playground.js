@@ -50,14 +50,20 @@ export function playground() {
 <label class="chk"><input type="checkbox" id="v-claim"> <span>Claim this transaction for the order_id (<a href="/docs/api#double-claim-protection">double-claim protection</a>)</span></label>
 </details>
 </form>
-<div class="out" aria-live="polite"><div class="bar"><span class="dot" id="v-dot"></span><span id="v-status">No result yet</span></div><pre id="v-out"></pre></div>
+<div class="out" aria-live="polite"><div class="bar"><span class="dot" id="v-dot"></span><span id="v-status">No result yet</span></div>
+<div class="out-acts" id="v-acts" hidden><button class="btn sm primary" type="button" id="v-handoff" hidden>Verify this receipt →</button><button class="btn sm" type="button" id="v-share">Copy shareable link</button><span class="out-note" id="v-share-note" role="status"></span></div>
+<pre id="v-out"></pre></div>
 </section>
 
 <section class="panel r" id="receipt" aria-labelledby="r-h">
 <h2 id="r-h"><span class="num">2</span>Verify a signed receipt</h2>
 <p class="hint">Paste a receipt and press Check receipt. PaidOnChain's published keys are used automatically; the signature is checked in your browser with Web Crypto.</p>
 <form class="f" id="rf" novalidate>
-<label><span>Receipt JSON</span><textarea id="r-receipt" spellcheck="false" placeholder='{"v":1,"alg":"EdDSA","kid":"…","payload":{…},"sig":"…"}'></textarea></label>
+<div class="field">
+<div class="field-head"><label for="r-receipt">Receipt JSON</label><button class="btn sm" type="button" id="r-upload">Upload .json</button><input type="file" id="r-file" accept=".json,application/json" hidden></div>
+<div class="drop" id="r-drop"><textarea id="r-receipt" spellcheck="false" aria-describedby="r-drop-hint" placeholder='Paste a receipt, or drop a receipt .json file here: {"v":1,"alg":"EdDSA","kid":"…","payload":{…},"sig":"…"}'></textarea><div class="drop-cue" aria-hidden="true">Drop the receipt .json file</div></div>
+<p class="field-hint" id="r-drop-hint">Downloaded a receipt? Drop the file here or use Upload .json. It's read in your browser and checked straight away.</p>
+</div>
 <div class="acts"><button class="btn primary" type="submit">Check receipt</button><button class="btn" type="button" id="r-demo">Generate a demo receipt</button><button class="btn" type="button" id="r-tamper">Tamper with order_id</button></div>
 <details class="more" id="r-more"><summary>Custom key &amp; options <small class="more-set" id="r-more-set"></small></summary>
 <p class="pg-note">Leave the key empty to use PaidOnChain's published keys (<a href="/.well-known/paidonchain-keys.json"><code>/.well-known/paidonchain-keys.json</code></a>). Paste a JWK or JWKS to check a receipt from another issuer, or to work fully offline.</p>
