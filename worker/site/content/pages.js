@@ -1,5 +1,6 @@
 // Non-docs pages: home, docs index, pricing, roadmap, changelog, FAQ, legal, contact.
 // Everything here must stay factual: no invented users, logos, metrics or testimonials.
+import { VERSION } from "../../lib-sources.js";
 import { esc } from "../md.js";
 import { GITHUB, NPM } from "../layout.js";
 import { POSTER, PIPELINE, ILLUSTRATIONS as IL } from "./art.js";
@@ -43,7 +44,7 @@ const STORY = [
   },
   "sig": "base64url…"
 }` },
-  { kicker: "04 · Offline check & fulfilment", title: "Verify offline. Fulfil exactly once.", body: "Anyone holding the public key can verify the receipt with zero dependencies. Your database enforces one payment per order with a unique <code>(chain, tx)</code>, then you deliver.", points: ["<code>checkVerifyReceipt()</code> runs in Node, Workers and browsers", "Receipts are evidence, not a lock", "The idempotent-fulfilment recipe covers the rest"],
+  { kicker: "04 · Offline check & fulfilment", title: "Verify offline. Fulfil exactly once.", body: "Anyone holding the public key can verify the receipt with zero dependencies. Send <code>claim: true</code> and the hosted API refuses to let one transaction pay for two orders; a unique <code>(chain, tx)</code> in your database is the second guard. Then you deliver.", points: ["<code>checkVerifyReceipt()</code> runs in Node, Workers and browsers", "Receipts are evidence, not a lock", "The idempotent-fulfilment recipe covers the rest"],
     tab: "fulfil.js", lang: "js", code: `import { checkVerifyReceipt } from "paidonchain";
 
 const r = await checkVerifyReceipt(receipt, {
@@ -61,7 +62,7 @@ const FEATURES = [
   ["zero", "Zero-dependency core", "One small ES module built on <code>fetch</code> and Web Crypto. Nothing to audit but our own code, and it runs everywhere JavaScript does."],
   ["failover", "RPC failover", "Per-request timeouts, ordered fallbacks and strict response parsing. A failing RPC is an error, never \"paid\" or \"unpaid\"."],
   ["replay", "Replay protection, done right", "A unique <code>(chain, tx)</code> in your database makes one transaction pay one order. The recipe shows the exact pattern."],
-  ["canonical", "Canonical USDC only", "Only the Circle-issued contract on each chain counts. Look-alike tokens named \"USDC\" produce <code>NO_TRANSFER</code>."],
+  ["canonical", "Issuer-native tokens only", "Only the issuer's own contract or mint counts (Circle, Tether, Sky). Look-alike tokens produce <code>NO_TRANSFER</code>; bridged versions need <code>allow_bridged</code>."],
   ["receipts", "Ed25519 receipts", "Optional signed receipts bound to <code>order_id</code>, with JWKS key discovery and rotation through <code>kid</code>."],
   ["selfhost", "Self-host in minutes", "Deploy the same Worker to your Cloudflare account, with your own domain, signing key and RPCs. MIT licensed."],
 ];
@@ -79,7 +80,7 @@ ${POSTER}
 </div>
 <div class="hero-fade" aria-hidden="true"></div>
 <div class="wrap"><div class="copy">
-<span class="eyebrow"><span class="pill live">v0.3 · MIT</span> USDC · USDT · EURC on 24 EVM chains, Solana, Tron &amp; Bitcoin</span>
+<span class="eyebrow"><span class="pill live">v${VERSION.split(".").slice(0, 2).join(".")} · MIT</span> USDC · USDT · EURC on 24 EVM chains, Solana, Tron &amp; Bitcoin</span>
 <h1 id="hero-h">Verify on-chain payments <span class="grad">without a heavy gateway.</span></h1>
 <p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in canonical USDC, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
 <div class="ctas"><a class="btn primary" href="/playground">Try the verifier <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="/docs">Read the docs</a><a class="btn ghost" href="/docs/self-hosting">Self-host</a></div>
@@ -197,7 +198,7 @@ export function pricing(c) {
   const minChecks = Number(c.MIN_PURCHASE_USDC) * c.CHECKS_PER_USDC;
   return `<section class="page-head"><div class="wrap"><span class="eyebrow"><span class="pill live">Flat pricing</span> never a percentage of your sales</span>
 <h1>Pricing</h1>
-<p class="lead">Open core. The library and the core Worker are MIT and free forever; managed features are open source under the AGPL. The hosted API charges a flat amount per verification, paid in USDC. Planned paid plans are tiered flat monthly prices with included request caps. We never take a percentage of your payment volume.</p>
+<p class="lead">Open core. The library and the core Worker are MIT and free forever; managed features are open source under the AGPL. The hosted API charges a flat amount per verification, paid in USDC. Paid plans are tiered flat monthly prices with included request caps. We never take a percentage of your payment volume.</p>
 </div></section><div class="wrap"><div class="tiers tiers4">
 <div class="tier"><span class="pill live">Available</span><h2>Self-hosted</h2><div class="price">$0</div><ul>
 <li>MIT library and Cloudflare Worker</li><li>Unlimited verifications (your RPC limits apply)</li><li>Your own receipt signing key and domain</li><li>Community support via GitHub issues</li></ul>
@@ -205,11 +206,11 @@ export function pricing(c) {
 <div class="tier feature"><span class="pill live">Available</span><h2>Hosted</h2><div class="price">${c.FREE_PER_MONTH} free / month</div><ul>
 <li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>All chains and tokens, signed receipts</li><li>Webhooks, double-claim protection and hosted checkout (beta), within Free plan limits</li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
-<div class="tier dim"><span class="pill planned">Opening soon</span><h2>Pro</h2><div class="price">$29 / month</div><ul>
+<div class="tier${c.billingOpen ? "" : " dim"}">${c.billingOpen ? '<span class="pill live">Available</span>' : '<span class="pill planned">Opening soon</span>'}<h2>Pro</h2><div class="price">$29 / month</div><ul>
 <li>50,000 verifications a month included, then credits</li><li>10 webhook endpoints, 1,000 active watches, 1,000 open checkouts</li><li>Longer event and delivery history</li><li>Paid in USDC or USDT with a non-custodial checkout; renewal link each month, 3-day grace, never auto-debited</li></ul>
-<a class="btn" href="/docs/plans-billing">How plans work</a></div>
-<div class="tier dim"><span class="pill planned">Opening soon</span><h2>Business</h2><div class="price">From $149 / month</div><ul>
-<li>Custom quote for high volume or custom terms</li><li>No monthly verification cap; 50 webhook endpoints</li><li>Dedicated RPC configuration</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
+${c.billingOpen ? '<a class="btn primary" href="/console#billing">Upgrade in the console</a> <a class="btn" href="/docs/plans-billing">How plans work</a>' : '<a class="btn" href="/docs/plans-billing">How plans work</a>'}</div>
+<div class="tier${c.billingOpen ? "" : " dim"}">${c.billingOpen ? '<span class="pill live">By quote</span>' : '<span class="pill planned">Opening soon</span>'}<h2>Business</h2><div class="price">From $149 / month</div><ul>
+<li>Custom quote for high volume or custom terms</li><li>No monthly verification cap; 50 webhook endpoints</li><li>Limits, period and price agreed in the quote; paid like Pro</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
 <a class="btn" href="/contact">Ask for a quote</a></div>
 </div></div>
 <section class="wrap fit" aria-labelledby="fit-h">
@@ -271,14 +272,16 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Shipped
 
+- **Paid plans (December 2026):** Pro ($29 per 30 days) and Business (by quote), paid with non-custodial stablecoin checkout; self-service account deletion
 - **Library 0.4.0:** \`verifyWebhook\`, \`signWebhook\` and \`parseSignatureHeader\` with TypeScript types
 - **Hosted API (December 2026):** merchant console and key rotation (beta); hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
+- **v0.4:** webhook signature verification in the library (\`verifyWebhook\`)
 - **v0.3:** 24 EVM networks, Solana, Tron and Bitcoin; USDC, USDT, EURC, DAI and native coins; bridged-token opt-in; testnets; chain directory
 - **v0.2:** Ed25519-signed receipts (hosted key \`poc-2026-12\`), RPC failover and timeouts, finality options, TypeScript types, new docs site
 
 ## Now
 
-- Opening Pro ($29/month) and Business (from $149/month): billing is built and tested, buying opens soon
+- Moving the hosted API to its own domain and higher platform limits
 
 ## Next
 
@@ -292,7 +295,6 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 - Address watching without a transaction hash (scan for incoming transfers to a merchant address)
 - Accounting integrations (CSV mapping for common bookkeeping tools)
-- Pro and Business plans (see [Pricing](/pricing)) once billing is ready
 
 ## Not planned
 
@@ -308,7 +310,15 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 
 ## Unreleased
 
-**Plans and billing (built; buying opens soon)**
+**Plans open, account deletion, legal updates**
+- Paid plans are open: buy Pro from the [console](/console#billing); [Pricing](/pricing) shows whether buying is open on the deployment you're using
+- Console Billing tab: shows "Current plan: Pro" with the renewal date and a "Pay renewal now (+30 days)" link; a cancelled plan can be resumed, adding 30 days to the current end date
+- Fixed: after a renewal paid during the grace period, the next renewal link now follows the plan's due date instead of the payment date
+- \`DELETE /v1/account\` and *Delete account* in the console: stops plan renewals, then removes all of the account's data and its key
+- [Privacy policy](/legal/privacy) rewritten to list exactly what the hosted API stores and for how long; [Terms](/legal/terms) gain a Paid plans section; [Contact](/contact) has a prefilled Business quote request
+- Quickstart covers every supported stablecoin and chain and explains \`claim: true\` for idempotent fulfillment; the docs badge follows the published library version
+
+**Plans and billing**
 - Pro at $29 per 30 days and Business from $149 per month (custom quote), paid with PaidOnChain's own non-custodial stablecoin checkout
 - Renewal links 3 days before the due date, a 3-day grace period, then back to Free; renewals paid in time keep the billing date; nothing is ever charged automatically
 - \`GET /v1/billing\`, \`POST /v1/billing/upgrade\`, \`POST /v1/billing/cancel\`; events \`billing.plan_activated\`, \`billing.renewal_due\`, \`billing.grace_started\`, \`billing.downgraded\`, \`billing.cancelled\`
@@ -332,7 +342,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - [Console](/console) (beta): usage and a 30-day chart, checkouts, claims, webhooks with delivery logs, events with replay, watches, CSV/JSON export, key rotation
 - \`GET /v1/account\` and \`POST /v1/keys/rotate\`; usage, checkouts, claims and webhooks stay with the account when a key is rotated
 - Usage and credits are now kept in each account's Durable Object: atomic under concurrency, and no longer limited by Workers KV's daily write allowance. Existing balances are carried over automatically
-- Plan limits are enforced in one place; paid plans stay unavailable until they open
+- Plan limits are enforced in one place
 - Invalid chains are rejected before billing, even when the monthly allowance is used up
 
 **Docs and site**
@@ -415,13 +425,15 @@ Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`p
 export const FAQ = [
   ["Does PaidOnChain hold or route my money?", "No. Buyers pay your address directly. PaidOnChain only reads public blockchain data and cannot move funds."],
   ["Which tokens and chains are supported?", "USDC, USDT, EURC and DAI where the issuer deploys them natively, plus native coins, on 24 EVM networks, Solana, Tron and Bitcoin. Bridged tokens (such as Binance-Peg USDT) are supported when you opt in. See the <a href=\"/chains\">chain directory</a>. Any other ERC-20/SPL/TRC-20 token works with its address and decimals."],
-  ["Can a buyer fake a payment with a token called \"USDC\"?", "No. Only transfers emitted by the canonical USDC contract count. A look-alike token produces <code>NO_TRANSFER</code>."],
+  ["Can a buyer fake a payment with a token called \"USDC\"?", "No. Only transfers from the issuer's own contract or mint count (Circle, Tether, Sky). A look-alike token produces <code>NO_TRANSFER</code>, and bridged versions are refused unless you set <code>allow_bridged</code>."],
   ["Can one transaction pay for two orders?", "Not with the hosted API's <a href=\"/docs/api#double-claim-protection\">double-claim protection</a>: send <code>claim: true</code> with an <code>order_id</code>, and a transaction already used by another order returns <code>ALREADY_CLAIMED</code> with the original order and receipt. With the library alone, put a unique constraint on <code>(chain, tx)</code> in your database (see <a href=\"/docs/idempotent-order-fulfillment\">idempotent fulfillment</a>)."],
   ["What is a signed receipt for?", "It's a portable, signed record of what the verifier answered for a given order and transaction at a given time. You can store it, show it in a dispute, or pass it to another system that checks it offline. See <a href=\"/docs/receipts\">Signed receipts</a>."],
-  ["Do I need the hosted API?", "No. The free MIT library does the same checks from your own server or browser. The hosted API saves you managing RPC endpoints and issues signed receipts."],
+  ["Do I need the hosted API?", "No. The free MIT library does the same checks from your own server or browser. The hosted API saves you managing RPC endpoints, and adds signed receipts, double-claim protection, webhooks, hosted checkout and the console."],
   ["Is there an SLA?", "No. The hosted API is best effort and runs on Cloudflare Workers with public RPC endpoints. For critical volume, self-host and use your own RPC provider."],
   ["What happens with underpayments and overpayments?", "Underpayments return <code>UNDERPAID</code> with the amount received. Overpayments return <code>ok: true</code> with <code>overpaid: true</code>. Refunding or asking for the difference is up to you."],
   ["How many confirmations should I wait for?", "The default (3) is reasonable for small amounts. For larger orders, use more confirmations or <code>finality: \"safe\"</code> / <code>\"finalized\"</code>. See <a href=\"/docs/chains#finality\">finality on L2s</a>."],
+  ["How do paid plans work?", "Pro is $29 per 30 days and Business is priced by quote. You pay with a non-custodial stablecoin checkout, straight to PaidOnChain's wallet. Nothing is charged automatically: a renewal link arrives 3 days before the period ends, and if it isn't paid the account returns to Free after a 3-day grace period. See <a href=\"/docs/plans-billing\">Plans &amp; billing</a>."],
+  ["What data does the hosted API keep, and can I delete it?", "Only what your account creates: claims, watches, events, webhooks, checkouts, usage and plan history. Plain verifications aren't stored. You can delete everything, including the key, in the <a href=\"/console#keys\">console</a> or with <code>DELETE /v1/account</code>. See the <a href=\"/legal/privacy\">privacy policy</a>."],
   ["Is this legal and tax advice?", "No. Accepting crypto payments may have tax, accounting and compliance implications depending on where you and your buyers are. Check with a professional."],
   ["Who builds this?", "An independent open-source maintainer. Everything is open source so you can review it."],
 ];
@@ -435,27 +447,35 @@ ${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${a}<
 export const PRIVACY = `
 # Privacy policy
 
-Last updated: 14 December 2026. PaidOnChain is run by an individual open-source maintainer. This describes what the PaidOnChain website and hosted API (at \`paidonchain.alrudaini-omar.workers.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
+Last updated: 15 December 2026. PaidOnChain is run by an individual open-source maintainer. This describes what the PaidOnChain website and hosted API (at \`paidonchain.alrudaini-omar.workers.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
 
 ## What we store
 
+Everything below belongs to an **account** (one per API key, kept when you rotate the key) and is stored in that account's own storage on Cloudflare.
+
 | Data | Why | How long |
 |---|---|---|
-| SHA-256 hash of each API key (never the key itself) | authenticate requests | until the service ends or you ask us to delete it |
-| Per-key usage: month, free verifications used, credits, total count | quotas and billing | as above |
-| A SHA-256 hash of your IP address, with a counter of API keys created that day | limit key creation abuse | expires after 48 hours |
+| SHA-256 hash of your API key (never the key itself), account reference | authenticate requests; route your checkout pages | until you delete the account |
+| Usage, credits, plan, and plan payment history (network, transaction hash, dates) | quotas and billing | until you delete the account |
+| Claims you create with \`claim: true\`: chain, transaction hash, \`order_id\`, verification result, signed receipt | double-claim protection | until you release them or delete the account |
+| Watches: chain, transaction hash, receiving address, token, amount, \`order_id\`, last result | confirmation watcher | until you delete the account |
+| Events and the webhook delivery log: event payloads (the data above), your webhook URLs, HTTP status codes and errors | webhooks, retries, replay | the most recent events per your plan (500 on Free) |
+| Checkouts: title, description, amount, your receiving addresses, \`order_id\`, \`customer_ref\`, \`metadata\`, the transaction a buyer submitted, the receipt | hosted checkout pages and receipts | until you delete the account |
+| A SHA-256 hash of your IP address, with a counter of API keys created that day | limit key creation abuse | 48 hours |
 | Transaction hashes redeemed for credits | prevent redeeming one payment twice | as long as the service runs |
 
 ## What we don't store
 
-- The bodies of \`/v1/verify\` requests (transaction hashes, addresses, amounts, \`order_id\` values) are processed in memory to answer the request and are not written to storage by our code.
-- Signed receipts are returned to you and not kept by us.
-- No accounts, names, emails, cookies, analytics or advertising trackers. The site stores only your theme choice in your own browser (localStorage).
+- Plain verifications (\`/v1/verify\` without \`claim: true\`): the request is processed in memory and not written to storage. Signed receipts from plain verifications are returned to you and not kept.
+- Buyers on checkout pages: we store only the transaction they submit. No names, emails or accounts.
+- No cookies, analytics or advertising trackers. The site keeps your theme choice in your browser (localStorage), and the console and checkout builder keep your API key in that browser tab only (sessionStorage).
+
+**Merchants:** \`customer_ref\` and \`metadata\` are stored as you send them. Use opaque ids there, not personal data such as names or emails.
 
 ## Processors
 
-- **Cloudflare** runs the service and may keep standard request logs (such as IP address and URL) under [its privacy policy](https://www.cloudflare.com/privacypolicy/).
-- **Public blockchain RPC providers** (Base, Arbitrum and PublicNode endpoints) receive the transaction hashes we look up, as do RPCs your own browser calls in the playground.
+- **Cloudflare** runs the service and stores the data above, and may keep standard request logs (such as IP address and URL) under [its privacy policy](https://www.cloudflare.com/privacypolicy/).
+- **Public blockchain RPC providers** (listed per network in the [chain directory](/chains)) receive the transaction hashes and addresses we look up. Pages that check the chain from your browser (checkout pages, the playground, the status page and the chain directory) call them directly, so they also see your IP address.
 
 ## Public blockchain data
 
@@ -463,7 +483,9 @@ Transactions, addresses and amounts are public on the blockchain by design. We c
 
 ## Your rights
 
-You can ask for your API key's data to be deleted, or ask what we hold, by opening a GitHub issue (don't post the key itself: post its first 8 characters). If you're in the EU/EEA, you also have the right to complain to your data protection authority.
+- **Delete everything:** in the [console](/console#keys) (*Key* tab, *Delete account*) or with \`DELETE /v1/account\`. This removes all data listed above for the account and the key itself.
+- **Questions or what we hold:** open a [GitHub issue](${ISSUES}) with your **account reference** (shown in the console). Never post your API key.
+- If you're in the EU/EEA, you also have the right to complain to your data protection authority.
 
 ## Changes
 
@@ -473,33 +495,51 @@ We'll note changes to this policy in the [changelog](/changelog).
 export const TERMS = `
 # Terms of use
 
-Last updated: 14 December 2026. These terms cover the hosted PaidOnChain API and this website, which are run by an individual open-source maintainer as a best-effort service. "We" below means that maintainer. The source code is licensed separately (MIT for the library and core, AGPL-3.0-only for managed-service features; see [Licenses](/legal/license)).
+Last updated: 15 December 2026. These terms cover the hosted PaidOnChain API and this website, which are run by an individual open-source maintainer as a best-effort service. "We" below means that maintainer. The source code is licensed separately (MIT for the library and core, AGPL-3.0-only for managed-service features; see [Licenses](/legal/license)).
 
 ## The service
 
-PaidOnChain reads public blockchain data and reports whether a transaction meets the criteria you supply. It is **non-custodial**: it never holds, receives on your behalf, routes or controls your funds, and it is not a payment processor, money transmitter, escrow or bank.
+PaidOnChain reads public blockchain data and reports whether a transaction meets the criteria you supply. It is **non-custodial**: it never holds, receives on your behalf, routes or controls your funds, and it is not a payment processor, money transmitter, escrow or bank. Hosted checkout pages ask buyers to pay **your** addresses directly.
 
 ## Provided as is
 
 The service is provided "as is" and "as available", **without warranty of any kind**, express or implied, including accuracy, availability, merchantability or fitness for a particular purpose. Results depend on third-party RPC providers and blockchains we don't control. You're responsible for deciding when a payment is final enough to deliver goods, and for keeping your own records.
 
-## Free tier and availability
+## Availability
 
-The free allowance, limits and features of the hosted API may change, be suspended or be discontinued at any time. There is no SLA and no guaranteed uptime. For anything critical, self-host and use your own RPC provider.
+The free allowance, limits and features of the hosted API may change, be suspended or be discontinued. There is no SLA and no guaranteed uptime on any plan unless a Business quote says otherwise in writing. For anything critical, self-host and use your own RPC provider.
+
+## Paid plans
+
+- **Prices** are on [Pricing](/pricing): Pro is $29 per 30-day period; Business is priced by quote, and the quote's terms apply alongside these.
+- **Paying:** you pay by sending USDC or USDT to the address shown on the plan's checkout page. The plan starts when the payment is confirmed on chain. We never debit you automatically and never hold payment details.
+- **Renewal:** a renewal link is created 3 days before the period ends. Paying it continues the plan from the end of the current period. If it is not paid, the plan stays active for a 3-day grace period, after which the account returns to the Free plan. No data is deleted when that happens.
+- **Cancelling:** you can stop renewals at any time in the console or with \`POST /v1/billing/cancel\`; the plan stays active until the end of the period you paid for.
+- **Refunds:** on-chain payments are final, and plan payments aren't refundable except where the law requires it.
+- **Price changes** apply to future periods only and will be announced on the [changelog](/changelog) before they take effect.
+
+## Credits
+
+Credits are prepaid usage of the hosted API, priced as on [Pricing](/pricing). They aren't refundable except where the law requires it, can't be transferred to another account, and have no cash value. Prices for future purchases may change; we'll note changes on the [changelog](/changelog) and aim to honour credits already bought at the price paid.
+
+## Winding down
+
+If the hosted service is wound down, we'll try to give reasonable advance notice on the changelog and GitHub; the open-source library and self-hosted Worker remain available either way.
 
 ## Limitation of liability
 
-To the maximum extent permitted by law, we aren't liable for indirect or consequential losses, lost profits, or losses caused by incorrect or delayed results, chain reorganisations, RPC failures, or misuse of the service. Our total liability is limited to the amount you paid for credits in the 12 months before the claim.
+To the maximum extent permitted by law, we aren't liable for indirect or consequential losses, lost profits, or losses caused by incorrect or delayed results, chain reorganisations, RPC failures, or misuse of the service. Our total liability is limited to the amount you paid for credits and plans in the 12 months before the claim.
 
 ## Your responsibilities
 
 - Keep your API key secret and call the API from your server.
 - Don't use the service for unlawful purposes, to evade sanctions, or in a way that degrades it for others (for example, excessive automated traffic).
 - Comply with the tax, consumer-protection and other laws that apply to your sales.
+- Don't put personal data in \`customer_ref\` or \`metadata\`; use opaque ids.
 
-## Credits
+## Deleting your account
 
-Credits are prepaid usage of the hosted API, priced as on [Pricing](/pricing). They aren't refundable except where the law requires it, can't be transferred to another key, and have no cash value. Prices for future purchases may change; we'll note changes on the [changelog](/changelog) and aim to honour credits already bought at the price paid. If the hosted service is wound down, we'll try to give reasonable advance notice on the changelog and GitHub; the open-source library and self-hosted Worker remain available either way. No paid plan other than prepaid credits exists today, and nothing on this site is an offer of one.
+You can delete your account at any time in the console or with \`DELETE /v1/account\`. Unused credits and the rest of a paid period are lost.
 
 ## Suspension
 
@@ -537,14 +577,19 @@ The library has **zero third-party runtime dependencies**. It uses only platform
 "USDC" is a trademark of Circle Internet Financial. "Base", "Arbitrum" and "Cloudflare" belong to their respective owners. PaidOnChain isn't affiliated with or endorsed by any of them.
 `;
 
+// encodeURIComponent leaves ( ) alone, which would end a Markdown link early
+const enc = t => encodeURIComponent(t).replace(/\(/g, "%28").replace(/\)/g, "%29");
+const QUOTE_URL = `${GITHUB}/issues/new?title=${enc("Business quote request")}&body=${enc("Account reference (from the console, never your API key): \n\nExpected verifications per month: \n\nChains and tokens: \n\nWhat you need beyond Pro: \n")}`;
 export const CONTACT = `
 # Contact
 
 PaidOnChain is maintained in public on GitHub.
 
+- **Business quotes:** [request a quote](${QUOTE_URL}) with your account reference (shown in the [console](/console)) and expected volume. We reply with a checkout link for the quoted price.
+- **Plan and billing questions:** [open an issue](${ISSUES}) with your account reference. Never post your API key.
 - **Bugs, questions, feature requests:** [open an issue](${ISSUES})
 - **Security vulnerabilities:** report privately via a [GitHub security advisory](${GITHUB}/security/advisories/new). Please don't post exploit details in public issues.
-- **Data requests** (deletion of an API key's data): open an issue with the first 8 characters of the key. Never post the full key.
+- **Your data:** delete everything yourself in the [console](/console#keys) or with \`DELETE /v1/account\`. For questions about what we hold, open an issue with your account reference.
 - **Source code:** [github.com/orja12/paidonchain](${GITHUB}) · **npm:** [paidonchain](${NPM})
 
 There is no phone or email support. Responses are best effort.

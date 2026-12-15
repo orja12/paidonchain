@@ -8,7 +8,7 @@ export const CORE_DOCS = [
 { path: "/docs/quickstart", title: "Quickstart", desc: "Verify a stablecoin payment on any major chain in one call, with the free MIT library or the hosted API.", body: `
 # Quickstart
 
-PaidOnChain answers one question: **did this transaction really pay this address at least this much USDC?** It reads the chain and never touches funds. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
+PaidOnChain answers one question: **did this transaction really pay this address at least this much?** It works for USDC, USDT, EURC, DAI and native coins on 24 EVM networks, Solana, Tron and Bitcoin, reads the chain and never touches funds. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
 
 ## 1. Library (free, MIT, zero dependencies)
 
@@ -19,12 +19,13 @@ npm install paidonchain
 \`\`\`js
 import { verifyPayment } from "paidonchain";
 
-const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress", minAmount: "19" });
+const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress", minAmount: "19" });   // USDC on Base (default)
+// other chains and tokens: { chain: "ethereum", token: "USDT" }, { chain: "solana" }, { chain: "tron", token: "USDT" }, { chain: "bitcoin" }
 if (r.ok) fulfil(order);                 // r.paid, r.from, r.confirmations
 else console.log(r.code, r.reason);      // PENDING, NOT_FOUND, UNDERPAID, NO_TRANSFER, FAILED_TX, NOT_FINAL
 \`\`\`
 
-Runs on Node 18+ (Node 20+ for signed receipts), Cloudflare Workers, Deno, Bun and modern browsers.
+Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and modern browsers. Every chain, token address and default is listed in the [chain directory](/chains).
 
 ## 2. Hosted API
 
@@ -42,12 +43,22 @@ The response is the library result plus \`billed\`, \`usage\` and \`request_id\`
 
 ## 3. Make fulfillment idempotent
 
-The chain proves a transfer happened. It cannot know which of your orders it was for. Before marking an order paid, your app must make sure the same transaction has never paid anything else, with a unique constraint in your own database. The [idempotent fulfillment recipe](/docs/idempotent-order-fulfillment) shows the exact pattern.
+The chain proves a transfer happened. It cannot know which of your orders it was for, so the same transaction must never pay for two orders. You have two complementary guards:
+
+- **Hosted API:** send \`"claim": true\` with your \`order_id\`. The API keeps an atomic ledger per account: a reused transaction returns HTTP 409 \`ALREADY_CLAIMED\` with the original order and its receipt, unbilled. See [double-claim protection](/docs/api#double-claim-protection).
+- **Your database:** a unique constraint on \`(chain, tx)\` before you mark an order paid. This is required when you use the library alone, and still a good second line of defence with the hosted API. See [idempotent fulfillment](/docs/idempotent-order-fulfillment).
+
+\`\`\`bash
+curl -X POST ${API}/v1/verify \\
+  -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
+  -d '{"chain":"base","tx":"0x…","to":"0xYourAddress","min_amount":"19","order_id":"1042","claim":true}'
+\`\`\`
 
 ## Next steps
 
 - [API reference](/docs/api): every field, error code and limit
 - [Signed receipts](/docs/receipts): keep a verifiable record next to each order
+- [Webhooks & watches](/docs/webhooks) and [Hosted checkout](/docs/checkout): let PaidOnChain follow the payment for you
 - [Playground](/playground): try a verification in your browser
 - [Security & limits](/docs/security): what PaidOnChain does and does not guarantee
 ` },
@@ -179,6 +190,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 501 | \`CLAIMS_UNAVAILABLE\` | this deployment has no claims ledger (self-hosted without the Durable Object binding) |
 | 503 | \`CLAIMS_UNAVAILABLE\` | the claims ledger did not answer; retry |
 | 400-503 | \`BILLING_NOT_OPEN\`, \`BAD_PLAN\`, \`ALREADY_SUBSCRIBED\`, \`BILLING_MISCONFIGURED\`, \`BAD_ACCOUNT\`, \`BAD_PERIOD\` | [plans and billing](/docs/plans-billing#endpoints) |
+| 400 / 503 | \`CONFIRM_REQUIRED\`, \`DELETE_FAILED\` | \`DELETE /v1/account\` without the confirmation body / deletion did not complete (retry) |
 | 503 | \`BILLING_UNAVAILABLE\` | usage could not be read or updated; nothing was billed, retry |
 | 500 | \`INTERNAL\` | unexpected error; please report the \`request_id\` |
 
@@ -192,6 +204,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`GET /v1/usage\` | key | this month's usage and credits |
 | \`GET /v1/account\` | key | plan, limits, usage and billed verifications per day (last 30 days) |
 | \`GET /v1/billing\`, \`POST /v1/billing/upgrade\`, \`POST /v1/billing/cancel\` | key | plan, renewals and upgrades: see [Plans & billing](/docs/plans-billing) |
+| \`DELETE /v1/account\` | key | \`{ "confirm": "DELETE" }\`: delete everything the account stored (claims, watches, events, webhooks, checkouts, usage, plan) and the key. Stops plan renewals first. Irreversible; unused credits are lost |
 | \`POST /v1/keys/rotate\` | key | replace your key; the old one stops working within about a minute, and usage, claims, webhooks and checkouts stay with the account |
 | \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
 | \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin) |

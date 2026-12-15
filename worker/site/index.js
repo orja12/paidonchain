@@ -1,4 +1,5 @@
 // Site router: returns { html, status } for a GET path, or null if the path isn't a page.
+import { VERSION } from "../lib-sources.js";
 import { md } from "./md.js";
 import { layout, docsShell, FLAT_NAV } from "./layout.js";
 import { GUIDES } from "./content/guides.js";
@@ -48,7 +49,7 @@ const HOME_LD = {
   "@context": "https://schema.org", "@type": "SoftwareApplication", name: "PaidOnChain", url: ORIGIN_LD + "/",
   applicationCategory: "DeveloperApplication", operatingSystem: "Any (Node.js 20+, Cloudflare Workers, Deno, Bun, browsers)",
   description: "Verify stablecoin payments (USDC, USDT, EURC, DAI and native coins) on EVM chains, Solana, Tron and Bitcoin in one call. Non-custodial, with Ed25519-signed receipts.",
-  softwareVersion: "0.4.0", license: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md",
+  softwareVersion: VERSION, license: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "MIT library and self-hosting are free; the hosted API includes 100 free verifications per month." },
   sameAs: ["https://github.com/orja12/paidonchain", "https://www.npmjs.com/package/paidonchain"],
 };
@@ -61,7 +62,7 @@ export function route(path, ctx) {
   if (path === "/docs") return { status: 200, html: docPage(path, "Documentation", "PaidOnChain documentation: quickstart, API reference, signed receipts, self-hosting, security and recipes.", docsIndex()) };
   const d = DOC_MAP.get(path);
   if (d) return { status: 200, html: docPage(path, d.title, d.desc, d.body) };
-  if (path === "/pricing") return { status: 200, html: layout({ title: "Pricing", desc: "Free MIT self-hosting; hosted API with 100 free verifications per month and prepaid USDC credits.", path, body: pricing(ctx) }) };
+  if (path === "/pricing") return { status: 200, html: layout({ title: "Pricing", desc: "Free MIT self-hosting; hosted API with 100 free verifications per month; Pro at $29/month and Business from $149/month, paid in stablecoins. Never a percentage of your sales.", path, body: pricing(ctx) }) };
   if (path === "/faq") return { status: 200, html: layout({ title: "FAQ", desc: "Common questions about PaidOnChain: custody, tokens, double claims, receipts, confirmations.", path, body: faqPage(), jsonld: faqLd() }) };
   if (path === "/console") return { status: 200, html: layout({ title: "Console", desc: "Manage PaidOnChain usage, keys, checkouts, claims, webhooks, events and watches in your browser.", path, body: consolePage(), noindex: true }) };
   if (path === "/checkout/builder") return { status: 200, html: layout({ title: "Checkout builder", desc: "Create a hosted, non-custodial stablecoin checkout: payment link, QR code and embeddable button, with signed webhooks and receipts.", path, body: builderPage() }) };

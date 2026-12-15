@@ -483,3 +483,4 @@ code.addr{word-break:break-all;font-size:13px}
   .c-table td::before{content:attr(data-label);color:var(--mut);font-size:12.5px}
 }
 .c-stats .stat small{display:block;color:var(--mut);font-size:12.5px;margin-top:3px}
+.c-plan-badge{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2)}

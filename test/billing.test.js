@@ -104,8 +104,12 @@ test("Pro lifecycle: upgrade, pay, limits, renewal link, grace, aligned renewal,
   assert.equal(b.status, "active"); assert.equal(Date.parse(b.paid_until), paidUntil + 30 * DAY, "aligned to the original due date");
   assert.equal((await events(env, key, "billing.plan_activated"))[0].data.renewed, true);
 
-  // the next renewal link arrives (day 57) but is not paid: grace at day 60, Free after day 63
+  // the next renewal link arrives 3 days before the new due date (day 57), even though the last one was paid on day 30+
   offset = 57 * DAY + 60e3; await env.alarms();
+  const dues = await events(env, key, "billing.renewal_due");
+  assert.equal(dues.length, 2, "renewal link scheduled from the customer's due date, not the payment time");
+  assert.equal(dues[0].data.due_at, new Date(paidUntil + 30 * DAY).toISOString());
+  // not paid: grace at day 60, Free after day 63
   offset = 63 * DAY + 3600e3; await env.alarms();
   b = (await call(env, "GET", "/v1/billing", { key })).j.billing;
   assert.equal(b.status, "lapsed"); assert.equal(b.plan, "free");
@@ -122,8 +126,17 @@ test("Pro lifecycle: upgrade, pay, limits, renewal link, grace, aligned renewal,
   // cancel: stays Pro until paid_until, no more renewal links, then Free
   const c = await call(env, "POST", "/v1/billing/cancel", { key });
   assert.equal(c.j.billing.renews, false); assert.equal(c.j.billing.plan, "pro");
+  // resume during the paid period: a new checkout extends from the current end date and turns renewals back on
+  const endBefore = Date.parse(c.j.billing.paid_until);
+  const resume = await call(env, "POST", "/v1/billing/upgrade", { body: { plan: "pro" }, key });
+  assert.equal(resume.s, 201, "a cancelled plan can be resumed");
+  await payCheckout(env, resume.j.checkout);
+  let rb = (await call(env, "GET", "/v1/billing", { key })).j.billing;
+  assert.equal(Date.parse(rb.paid_until), endBefore + 30 * DAY, "resume adds 30 days to the current end, no days lost"); assert.equal(rb.renews, true);
+  // and cancel again for the rest of the test
+  await call(env, "POST", "/v1/billing/cancel", { key });
   const before = (await events(env, key, "billing.renewal_due")).length;
-  offset += 40 * DAY; await env.alarms();
+  offset += 80 * DAY; await env.alarms();
   assert.equal((await events(env, key, "billing.renewal_due")).length, before, "no renewal after cancel");
   assert.equal((await call(env, "GET", "/v1/billing", { key })).j.billing.plan, "free");
   offset = 0;

@@ -34,7 +34,7 @@ Supported: **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygo
 
 ## Hosted API
 
-Don't want to manage RPCs? Get 100 free verifications per month, then 0.001 USDC per check, prepaid in USDC. Invalid requests and RPC failures are never billed. Best effort, no SLA.
+Don't want to manage RPCs? Get 100 free verifications per month, then 0.001 USDC per check, prepaid in USDC, or a flat plan: **Pro $29 / month** (50,000 verifications included) or **Business from $149 / month** by quote, paid with a non-custodial stablecoin checkout and never auto-debited ([plans](https://paidonchain.alrudaini-omar.workers.dev/docs/plans-billing)). Invalid requests and RPC failures are never billed. Best effort, no SLA.
 
 ```bash
 curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/keys
@@ -101,9 +101,10 @@ The library (`src/`, everything published to npm) and most of this repository ar
 
 ## Honest limits
 
-- Your app decides which order a payment belongs to, and must refuse a tx it has already accepted.
+- Your app decides which order a payment belongs to. Use `claim: true` on the hosted API, or a unique `(chain, tx)` in your database, so a transaction can't pay twice.
 - Results are only as truthful as the RPC. Use your own provider and `finality: "finalized"` for high-value orders.
 - Hosted usage, credits and claims are kept in per-account Durable Objects and are strongly consistent. Webhooks, checkout and the console are beta.
+- You can delete your hosted account and all its data at any time (`DELETE /v1/account` or the [console](https://paidonchain.alrudaini-omar.workers.dev/console)).
 - No custody, refunds, chargebacks, KYC or tax handling. Those are yours.
 - Maintained by an independent open-source maintainer. Not financial, legal or tax advice.
 

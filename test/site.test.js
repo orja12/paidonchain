@@ -148,3 +148,36 @@ test("/lib modules revalidate on every load (ETag + no-cache) so deploys never m
   const r2 = await W.fetch(new Request("https://x.test/lib/receipts.js", { headers: { "if-none-match": etag } }), env);
   assert.equal(r2.status, 304);
 });
+
+test("one version everywhere: package.json drives the docs badge, home badge and JSON-LD", async () => {
+  const { VERSION } = await import("../worker/lib-sources.js");
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(VERSION, pkg.version, "run node scripts/build-lib.mjs after bumping package.json");
+  const env = { KV: { get: async () => null, put: async () => {} } };
+  const page = async p => (await W.fetch(new Request("https://x.test" + p), env)).text();
+  const [maj, min] = pkg.version.split(".");
+  assert.ok((await page("/docs/quickstart")).includes(`v${pkg.version}</span>`), "docs badge");
+  const home = await page("/");
+  assert.ok(home.includes(`v${maj}.${min} · MIT`), "home badge"); assert.ok(home.includes(`"softwareVersion":"${pkg.version}"`), "JSON-LD");
+  for (const p of ["/", "/docs", "/docs/quickstart", "/docs/api", "/pricing"]) assert.ok(!/>v0\.[0-3]\b/.test(await page(p)), p + " has a stale version badge");
+});
+
+test("pricing follows the live billing setting", async () => {
+  const kv = { get: async () => null, put: async () => {} };
+  const closed = await (await W.fetch(new Request("https://x.test/pricing"), { KV: kv })).text();
+  assert.ok(closed.includes("Opening soon") && !closed.includes("/console#billing"));
+  const ns = { idFromName: n => n, get: () => ({ fetch: async () => Response.json({}) }) };
+  const open = await (await W.fetch(new Request("https://x.test/pricing"), { KV: kv, LEDGER: ns, BILLING_ENABLED: "true", BILLING_PAY_TO_EVM: "0x" + "be".repeat(20) })).text();
+  assert.ok(open.includes('href="/console#billing"') && !open.includes("Opening soon") && open.includes("$29 / month"));
+  const half = await (await W.fetch(new Request("https://x.test/pricing"), { KV: kv, LEDGER: ns, BILLING_ENABLED: "true" })).text();
+  assert.ok(half.includes("Opening soon"), "no payout address -> still closed");
+});
+
+test("contact: the Business quote link is complete and prefilled", async () => {
+  const t = await (await W.fetch(new Request("https://x.test/contact"), { KV: { get: async () => null, put: async () => {} } })).text();
+  const href = t.match(/<a href="([^"]*issues\/new\?title=Business[^"]*)"/)[1].replace(/&amp;/g, "&");
+  const u = new URL(href);
+  assert.equal(u.searchParams.get("title"), "Business quote request");
+  assert.match(u.searchParams.get("body"), /Account reference \(from the console, never your API key\)/);
+  assert.match(u.searchParams.get("body"), /What you need beyond Pro/);
+});

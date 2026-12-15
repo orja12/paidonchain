@@ -166,7 +166,14 @@ export class Checkouts {
       this.sql.exec("UPDATE checkouts SET status = 'paid', paid_at = ?, receipt = ?, result = ?, renew_at = ? WHERE id = ?", now, data.receipt ? JSON.stringify(data.receipt) : null, JSON.stringify(data.result), renewAt, c.id);
       await this.hooks.emit("checkout.paid", { checkout: this.get(c.id) });
       // plan checkouts: only ever set by the server (never by checkoutSpec), so a merchant cannot grant plans
-      if (s.platform_billing === true) await onPlatformEvent(this.env, "checkout.paid", this.get(c.id));
+      if (s.platform_billing === true) {
+        const res = await onPlatformEvent(this.env, "checkout.paid", this.get(c.id));
+        // schedule the next renewal from the customer's real due date (a renewal paid early or in grace
+        // extends from the old due date), not from when this checkout happened to be paid
+        const until = res && res.state && Date.parse(res.state.paid_until);
+        if (until && s.renew_every_days) this.sql.exec("UPDATE checkouts SET renew_at = ? WHERE id = ?", until - Math.min(s.renew_notice_days, s.renew_every_days - 1) * 86400e3, c.id);
+        await this.hooks.schedule();
+      }
       return;
     }
     if (["payment.failed", "payment.underpaid", "payment.expired"].includes(type) && c.status === "pending") {
@@ -189,7 +196,7 @@ export class Checkouts {
     }
     for (const c of this.sql.exec("SELECT * FROM checkouts WHERE status = 'paid' AND renew_at IS NOT NULL AND renew_at <= ? LIMIT 10", now).toArray()) {
       const s = JSON.parse(c.spec);
-      const dueAt = c.paid_at + s.renew_every_days * 86400e3;
+      const dueAt = c.renew_at + Math.min(s.renew_notice_days, s.renew_every_days - 1) * 86400e3;   // = paid_at + period, or the customer's due date for plans
       // the renewal stays open until a week after it is due, so the customer has time to pay
       const spec = { ...s, expires_in: Math.min(Math.max(Math.ceil((dueAt + 7 * 86400e3 - now) / 1000), 3600), 7 * 86400) };
       const r = await this.create(spec, { origin: c.origin, limit: limit ?? 1e9, handle: c.id.slice(4, 16), renewalOf: c.id });

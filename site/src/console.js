@@ -79,10 +79,22 @@ async function keys() {
     else note(r.code + ": " + (r.error || ""), "bad");
     btn.disabled = false; armed = false; btn.textContent = "Rotate API key"; btn.classList.remove("danger");
   } } }, "Rotate API key");
+  // delete the account: typed confirmation, because it cannot be undone
+  const confirmIn = h("input", { type: "text", placeholder: "Type DELETE", "aria-label": "Type DELETE to confirm", autocomplete: "off" });
+  const del = h("button", { class: "btn danger", type: "button", on: { click: async () => {
+    if (confirmIn.value.trim() !== "DELETE") { note("Type DELETE to confirm.", "bad"); confirmIn.focus(); return; }
+    del.disabled = true;
+    const r = await api("/v1/account", { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }).catch(() => ({ ok: false }));
+    if (r.ok) { signOut(); $("c-login-err").textContent = "Account deleted. All its data and the key have been removed."; }
+    else { note((r.code || "Error") + ": " + (r.error || "Deletion failed"), "bad"); del.disabled = false; }
+  } } }, "Delete account");
   return h("div", {},
     h("p", {}, "Signed in with ", h("code", {}, key.slice(0, 8) + "…" + key.slice(-4)), ". Keys are stored only as a hash on the server."),
     h("p", {}, "Rotating replaces this key with a new one. Usage, credits, claims, webhooks and checkouts stay with your account. Use it if a key may have leaked, or to revoke a key you no longer trust."),
-    btn, out);
+    btn, out,
+    h("h3", {}, "Delete account"),
+    h("p", {}, "Deletes everything this account stored (claims, watches, events, webhooks, checkouts, usage and plan) and the key itself. Plan renewals stop first. Unused credits and the rest of a paid period are lost. This cannot be undone."),
+    h("form", { class: "c-inline", on: { submit: e => { e.preventDefault(); del.click(); } } }, confirmIn, del));
 }
 
 async function checkouts() {
@@ -151,8 +163,14 @@ async function watches() {
       rows, "No watches yet. POST /v1/watches, or let hosted checkouts create them."));
 }
 
+// prefilled public quote request: carries only the account reference, never the key
+const QUOTE_BASE = "https://github.com/orja12/paidonchain/issues/new";
+function quoteURL(ref) {
+  const body = `Account reference (from the console, never your API key): ${ref || ""}\n\nExpected verifications per month: \n\nChains and tokens: \n\nWhat you need beyond Pro: \n`;
+  return `${QUOTE_BASE}?title=${encodeURIComponent("Business quote request")}&body=${encodeURIComponent(body)}`;
+}
 async function billing() {
-  const r = await api("/v1/billing");
+  const [r, acct] = await Promise.all([api("/v1/billing"), api("/v1/account").catch(() => ({}))]);
   if (!r.ok) return h("p", { class: "c-empty" }, r.error || "Billing is not available on this deployment.");
   const b = r.billing, pro = r.plans.find(p => p.id === "pro"), biz = r.plans.find(p => p.id === "business");
   const statusText = { free: "Free plan", active: `Active until ${fmt(b.paid_until)}`, grace: `Payment due: grace period until ${fmt(b.grace_until)}`, lapsed: "Back on Free (the last period was not renewed)" }[b.status];
@@ -164,10 +182,19 @@ async function billing() {
   if (b.pending_checkout) kids.push(h("div", { class: "c-note ok" }, b.pending_checkout.kind === "renewal" ? "Your renewal is ready: " : "Your payment link: ",
     h("a", { href: b.pending_checkout.url, target: "_blank", rel: "noopener" }, "pay with USDC or USDT"), ` (valid until ${fmt(b.pending_checkout.expires_at)}).`));
   if (b.status === "grace") kids.push(h("p", { class: "c-note bad" }, "Your period has ended. Pay the renewal link before the grace period ends to keep Pro limits."));
-  const up = h("button", { class: "btn primary", type: "button", disabled: !r.open || (b.subscribed_plan === "pro" && b.renews && b.status !== "lapsed") ? true : null, on: { click: async () => {
-    up.disabled = true; const x = await api("/v1/billing/upgrade", { method: "POST", body: JSON.stringify({ plan: "pro" }) });
-    if (x.ok) { note("Payment link ready. It opens in a new tab.", "ok"); window.open(x.checkout.url, "_blank", "noopener"); show("billing"); } else { note(`${x.code}: ${x.error}`, "bad"); up.disabled = false; }
-  } } }, `Upgrade to Pro, $${pro.price_monthly} / month`);
+  const onPro = b.subscribed_plan === "pro" && ["active", "grace"].includes(b.status);
+  const doUpgrade = async btn => {
+    btn.disabled = true; const x = await api("/v1/billing/upgrade", { method: "POST", body: JSON.stringify({ plan: "pro" }) });
+    if (x.ok) { note("Payment link ready. It opens in a new tab.", "ok"); window.open(x.checkout.url, "_blank", "noopener"); show("billing"); } else { note(`${x.code}: ${x.error}`, "bad"); btn.disabled = false; }
+  };
+  let up;
+  if (!r.open) up = h("button", { class: "btn", type: "button", disabled: true }, "Paid plans are not open yet");
+  else if (onPro && b.renews) {
+    // already subscribed: show the plan, and the renewal link when it exists (paying it early adds 30 days to the current end date)
+    up = h("span", { class: "c-plan-badge" }, h("span", { class: "pill live" }, "Current plan: Pro"), ` Renews by ${fmt(b.paid_until)}`);
+    if (b.pending_checkout) up = h("span", { class: "c-actions" }, up, h("a", { class: "btn primary", href: b.pending_checkout.url, target: "_blank", rel: "noopener" }, "Pay renewal now (+30 days)"));
+  } else if (onPro) up = h("button", { class: "btn primary", type: "button", on: { click: e => doUpgrade(e.currentTarget) } }, `Resume Pro: +30 days from ${fmt(b.paid_until)}`);
+  else up = h("button", { class: "btn primary", type: "button", on: { click: e => doUpgrade(e.currentTarget) } }, `Upgrade to Pro, $${pro.price_monthly} / month`);
   let armed = false;
   const cancel = h("button", { class: "btn", type: "button", on: { click: async () => {
     if (!armed) { armed = true; cancel.textContent = "Click again to cancel renewals"; cancel.classList.add("danger"); setTimeout(() => { armed = false; cancel.textContent = "Cancel renewals"; cancel.classList.remove("danger"); }, 5000); return; }
@@ -178,7 +205,7 @@ async function billing() {
   if (r.testnet) kids.push(h("p", { class: "c-note" }, "Test mode: plans are paid with Base Sepolia test USDC."));
   kids.push(h("h3", {}, "Plans"), table([["Plan", p => p.name], ["Price", p => p.price_monthly != null ? (p.price_monthly === 0 ? "$0" : `$${p.price_monthly} / month`) : `from $${p.price_from} / month`],
     ["Verifications / month", p => p.limits.verifications_per_month == null ? "no cap" : p.limits.verifications_per_month.toLocaleString()], ["Webhooks", p => String(p.limits.webhook_endpoints)], ["Open checkouts", p => p.limits.active_checkouts.toLocaleString()]], r.plans, ""));
-  kids.push(h("p", { class: "fine" }, `Business (from $${biz.price_from} / month) is priced by quote: `, h("a", { href: "/contact" }, "contact us"), " with your account reference."));
+  kids.push(h("p", { class: "fine" }, `Business (from $${biz.price_from} / month) is priced by quote: `, h("a", { href: quoteURL(acct.account_ref), target: "_blank", rel: "noopener" }, "request a quote"), " (a prefilled GitHub issue with your account reference; never post your API key)."));
   if (b.history.length) kids.push(h("h3", {}, "History"), table([["When", x => fmt(x.at)], ["Event", x => x.event], ["Plan", x => x.plan], ["Until", x => fmt(x.until)], ["Transaction", x => x.tx ? h("code", { title: x.tx }, short(x.tx, 6)) : ""]], [...b.history].reverse(), ""));
   return h("div", {}, ...kids);
 }

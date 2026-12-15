@@ -60,7 +60,7 @@ export async function onPlatformEvent(env, type, checkout) {
   // second, independent check: the checkout must belong to the platform account's own routing handle
   const handle = await env.KV.get("poc:platform-handle");
   if (!handle || checkout.id.slice(4, 16) !== handle) return;
-  if (type === "checkout.paid") await tellCustomer(env, b.aid, "activate", { plan: b.plan, period_days: b.period_days, checkout_id: checkout.id, paid_at: checkout.paid_at, renewal_of: checkout.renewal_of ?? null, tx: checkout.tx, chain: checkout.chain });
+  if (type === "checkout.paid") return tellCustomer(env, b.aid, "activate", { plan: b.plan, period_days: b.period_days, checkout_id: checkout.id, paid_at: checkout.paid_at, renewal_of: checkout.renewal_of ?? null, tx: checkout.tx, chain: checkout.chain });
   if (type === "checkout.renewal_due") await tellCustomer(env, b.aid, "renewal_due", { plan: b.plan, checkout_id: checkout.id, url: checkout.url, expires_at: checkout.expires_at, renewal_of: checkout.renewal_of });
 }
 

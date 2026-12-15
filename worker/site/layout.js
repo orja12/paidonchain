@@ -1,3 +1,4 @@
+import { VERSION } from "../lib-sources.js";
 // Page shell: header, docs layout, footer, metadata. Styles and scripts are self-hosted static assets
 // (see site/build.mjs); pages contain no inline scripts or styles, so the CSP can stay strict.
 import { esc } from "./md.js";
@@ -76,6 +77,6 @@ export function docsShell({ path, html, toc, prev, next }) {
   const pager = (prev || next) ? `<nav class="pager" aria-label="Pagination">${prev ? `<a href="${prev[1]}"><small>Previous</small>← ${esc(prev[0])}</a>` : ""}${next ? `<a class="next" href="${next[1]}"><small>Next</small>${esc(next[0])} →</a>` : ""}</nav>` : "";
   const group = GROUP_OF.get(path) || "Docs";
   const title = (FLAT_NAV.find(([, h]) => h === path) || [""])[0];
-  const crumb = `<div class="doc-hero"><div class="in"><nav class="crumb" aria-label="Breadcrumb"><a href="/docs">Docs</a> <span class="sep">/</span> <span>${esc(group)}</span>${title && path !== "/docs" ? ` <span class="sep">/</span> <span>${esc(title)}</span>` : ""}</nav><span class="tag pill live">v0.2</span></div></div>`;
+  const crumb = `<div class="doc-hero"><div class="in"><nav class="crumb" aria-label="Breadcrumb"><a href="/docs">Docs</a> <span class="sep">/</span> <span>${esc(group)}</span>${title && path !== "/docs" ? ` <span class="sep">/</span> <span>${esc(title)}</span>` : ""}</nav><span class="tag pill live">v${VERSION}</span></div></div>`;
   return `${crumb}<div class="docs${tocHtml ? "" : " notoc"}">${side}<article>${html}${pager}</article>${tocHtml}</div>`;
 }

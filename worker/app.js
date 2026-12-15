@@ -282,6 +282,30 @@ export default {
         await env.KV.delete(P + "acct:" + oldId);
         return json({ ok: true, api_key: key, note: "Store this key now; it cannot be shown again. The previous key stops working within about a minute.", request_id: rid }, 200, rid);
       }
+      if (req.method === "DELETE" && path === "/v1/account") {
+        // Self-service deletion: everything the account stored, then the key itself. Irreversible.
+        const { body: b, error } = await readJson(req);
+        if (error) return err(error[0], error[1], error[2], rid);
+        if (b.confirm !== "DELETE") return err("CONFIRM_REQUIRED", 'Send {"confirm":"DELETE"} to delete this account, its data and its key. This cannot be undone; unused credits are lost.', 400, rid);
+        const ledger = ledgerFor(env, aidOf(acct)), platform = ledgerFor(env, PLATFORM_AID);
+        try {
+          if (ledger) {
+            const st = await ledger.billing("state");
+            if (st.billing && st.billing.subscribed_plan) {   // stop plan renewals first, so no new payment links are created
+              const r = await ledger.billing("cancel");
+              if (platform && r.last_checkout) {
+                await platform.checkouts("stop-renewal", { id: r.last_checkout }).catch(() => null);
+                const last = await platform.checkouts(`get?id=${r.last_checkout}`).catch(() => ({}));
+                if (last.checkout?.renewed_by) await platform.checkouts("cancel", { id: last.checkout.renewed_by }).catch(() => null);
+              }
+            }
+            await ledger.deleteAll();
+          }
+          if (acct.handle) await env.KV.delete(P + "handle:" + acct.handle);
+          await env.KV.delete(P + "acct:" + acct.id);
+        } catch { return err("DELETE_FAILED", "Deletion did not complete. Retry; nothing that was already removed comes back.", 503, rid); }
+        return json({ ok: true, deleted: true, note: "Account data and key deleted. The key stops working within about a minute.", request_id: rid }, 200, rid);
+      }
       if (req.method === "GET" && path === "/v1/account") {
         let u;
         try { u = await usageOf(env, acct); } catch { return err("BILLING_UNAVAILABLE", "Account data is temporarily unavailable. Retry.", 503, rid); }
@@ -501,7 +525,7 @@ export default {
 
     // ---- site ----
     if (req.method === "GET" || req.method === "HEAD") {
-      const page = siteRoute(path, { TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, API_VERSION });
+      const page = siteRoute(path, { TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, API_VERSION, billingOpen: billingConfig(env).open && !!ledgerFor(env, PLATFORM_AID) });
       if (page) return html(page.html, page.status, req.method === "HEAD");
       if ((req.headers.get("accept") || "").includes("text/html")) return html(notFound(path), 404, req.method === "HEAD");
     }

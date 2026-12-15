@@ -86,3 +86,22 @@ test("key rotation keeps the account (usage, claims, webhooks); the old key stop
   const again = await call(env, "POST", "/v1/keys/rotate", { key: k2 });
   assert.equal((await call(env, "GET", "/v1/usage", { key: again.j.api_key })).j.free_used, 1, "rotating twice keeps the same account");
 });
+
+test("DELETE /v1/account: needs confirmation, wipes the account object and the key, stops plan renewals", async () => {
+  const { env, store } = mkEnv();
+  const key = (await call(env, "POST", "/v1/keys")).j.api_key;
+  await call(env, "POST", "/v1/verify", { body: { ...verify, order_id: "A", claim: true }, key });
+  const ref = (await call(env, "GET", "/v1/account", { key })).j.account_ref;
+  assert.equal((await call(env, "DELETE", "/v1/account", { key, body: {} })).j.code, "CONFIRM_REQUIRED");
+  assert.equal((await call(env, "GET", "/v1/claims", { key })).j.total, 1, "nothing deleted without confirmation");
+  const d = await call(env, "DELETE", "/v1/account", { key, body: { confirm: "DELETE" } });
+  assert.equal(d.s, 200); assert.equal(d.j.deleted, true);
+  assert.equal((await call(env, "GET", "/v1/usage", { key })).s, 401, "key removed");
+  assert.equal(store.get("poc:handle:" + ref), undefined, "public handle removed");
+  assert.ok(![...store.keys()].some(k => k.startsWith("poc:acct:")), "no account record left");
+  // the object is empty: a fresh account on the same id would start from nothing
+  const aid = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const l = env.LEDGER.get("acct:" + aid);
+  assert.equal((await (await l.fetch("https://ledger.internal/list")).json()).total, 0);
+  assert.equal((await (await l.fetch("https://ledger.internal/billing/state")).json()).billing.plan, "free");
+});

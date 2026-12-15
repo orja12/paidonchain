@@ -15,7 +15,11 @@ export class Ledger {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.sql = ctx.storage.sql;
+    this.init();
+  }
+
+  init() {
+    this.sql = this.ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS claims (
       chain TEXT NOT NULL,
       tx TEXT NOT NULL,
@@ -26,8 +30,16 @@ export class Ledger {
       PRIMARY KEY (chain, tx)
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS claims_by_time ON claims (claimed_at DESC)");
-    this.hooks = new Hooks(ctx, env, this);   // watcher, events and webhooks for the same account
-    this.usage = new Usage(ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
+    this.hooks = new Hooks(this.ctx, this.env, this);   // watcher, events and webhooks for the same account
+    this.usage = new Usage(this.ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
+  }
+
+  /** Delete everything this account stored (claims, watches, events, webhooks, checkouts, usage, billing). */
+  async wipe() {
+    await this.ctx.storage.deleteAlarm();
+    if (typeof this.ctx.storage.deleteAll === "function") await this.ctx.storage.deleteAll();
+    else for (const t of this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").toArray()) this.sql.exec(`DROP TABLE IF EXISTS "${t.name}"`);
+    this.init();   // empty tables again, in case the object keeps serving requests
   }
 
   async alarm() { return this.hooks.alarm(); }
@@ -91,6 +103,7 @@ export class Ledger {
       case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
       case "/hooks/watches/get": out = { watch: this.hooks.getWatch(q.get("id")) }; break;
       case "/hooks/watches/cancel": out = await this.hooks.cancelWatch(body.id); break;
+      case "/account/delete": await this.wipe(); out = { deleted: true }; break;
       case "/billing/state": out = { billing: this.hooks.billing.state() }; break;
       case "/billing/activate": out = await this.hooks.billing.activate(body); break;
       case "/billing/renewal_due": out = await this.hooks.billing.renewalDue(body); break;
@@ -131,6 +144,7 @@ export function ledgerFor(env, accountId) {
     hooks: (path, body) => call("/hooks/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
+    deleteAll: () => call("/account/delete", {}),
     checkouts: (path, body) => call("/checkouts" + (!path ? "" : path.startsWith("?") ? path : "/" + path), body),
     list: (limit, before) => call(`/list?limit=${encodeURIComponent(limit ?? 50)}` + (before != null ? `&before=${encodeURIComponent(before)}` : "")),
   };

@@ -249,7 +249,7 @@ PaidOnChain plans are **flat monthly prices with included caps**, never a percen
 | Pro | $29 / month | 50,000 verifications a month, 10 webhook endpoints, 1,000 active watches, 1,000 open checkouts, longer event history |
 | Business | from $149 / month | custom quote for high volume or custom terms; no monthly verification cap |
 
-Paid plans are opening soon. Until then, \`POST /v1/billing/upgrade\` answers \`BILLING_NOT_OPEN\` and every account stays on Free. Prepaid credits (\`POST /v1/credits\`) keep working on every plan.
+Buy Pro from the [console](/console#billing) or with \`POST /v1/billing/upgrade\`; \`GET /v1/billing\` tells you whether buying is open (\`open\`). A deployment that has not enabled billing answers \`BILLING_NOT_OPEN\` and keeps every account on Free. Prepaid credits (\`POST /v1/credits\`) keep working on every plan.
 
 ## Upgrade to Pro
 
