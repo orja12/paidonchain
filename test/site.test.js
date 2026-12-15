@@ -73,7 +73,8 @@ test("docs state the same chains, contracts and limits as the code", async () =>
   const rsrc = readFileSync(new URL("../src/receipts.js", import.meta.url), "utf8");
   for (const r of new Set([...rsrc.matchAll(/fail\("([A-Z_]+)"/g)].map(m => m[1]))) assert.ok(receipts.includes(r), "receipts doc lists " + r);
   const pricing = pages.get("/pricing").t;
-  for (const s of ["100 free / month", "0.001 USDC", "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e", "Planned, not available"]) assert.ok(pricing.includes(s), s);
+  for (const s of ["100 free / month", "0.001 USDC", "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e", "Opening soon", "$29 / month", "From $149 / month"]) assert.ok(pricing.includes(s), s);
+  assert.ok(!/billing\/upgrade/.test(pricing), "the public pricing page offers no way to buy while plans are not open");
 });
 
 function* files(dir) {

@@ -205,12 +205,12 @@ export function pricing(c) {
 <div class="tier feature"><span class="pill live">Available</span><h2>Hosted</h2><div class="price">${c.FREE_PER_MONTH} free / month</div><ul>
 <li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>All chains and tokens, signed receipts</li><li>Webhooks, double-claim protection and hosted checkout (beta), within Free plan limits</li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
-<div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Pro</h2><div class="price">Flat monthly</div><ul>
-<li>A fixed monthly price with an included cap on verifications, watches and checkouts</li><li>Higher limits for webhooks, checkouts and event history</li><li>Email support</li><li>Nothing to buy today: no checkout, no price, no commitments</li></ul>
-<a class="btn" href="${ISSUES}" rel="noopener">Tell us what you need</a></div>
-<div class="tier dim"><span class="pill planned">Planned, not available</span><h2>Business</h2><div class="price">Custom</div><ul>
-<li>Dedicated RPC configuration and limits</li><li>Uptime commitments only once the infrastructure supports them</li><li>Invoicing</li><li>Nothing to buy today</li></ul>
-<a class="btn" href="/contact">Contact</a></div>
+<div class="tier dim"><span class="pill planned">Opening soon</span><h2>Pro</h2><div class="price">$29 / month</div><ul>
+<li>50,000 verifications a month included, then credits</li><li>10 webhook endpoints, 1,000 active watches, 1,000 open checkouts</li><li>Longer event and delivery history</li><li>Paid in USDC or USDT with a non-custodial checkout; renewal link each month, 3-day grace, never auto-debited</li></ul>
+<a class="btn" href="/docs/plans-billing">How plans work</a></div>
+<div class="tier dim"><span class="pill planned">Opening soon</span><h2>Business</h2><div class="price">From $149 / month</div><ul>
+<li>Custom quote for high volume or custom terms</li><li>No monthly verification cap; 50 webhook endpoints</li><li>Dedicated RPC configuration</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
+<a class="btn" href="/contact">Ask for a quote</a></div>
 </div></div>
 <section class="wrap fit" aria-labelledby="fit-h">
 <h2 id="fit-h">Who PaidOnChain is for</h2>
@@ -278,7 +278,7 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Now
 
-- Opening the paid plans: flat monthly prices with included caps, paid in stablecoins
+- Opening Pro ($29/month) and Business (from $149/month): billing is built and tested, buying opens soon
 
 ## Next
 
@@ -307,6 +307,13 @@ export const CHANGELOG = `
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
 ## Unreleased
+
+**Plans and billing (built; buying opens soon)**
+- Pro at $29 per 30 days and Business from $149 per month (custom quote), paid with PaidOnChain's own non-custodial stablecoin checkout
+- Renewal links 3 days before the due date, a 3-day grace period, then back to Free; renewals paid in time keep the billing date; nothing is ever charged automatically
+- \`GET /v1/billing\`, \`POST /v1/billing/upgrade\`, \`POST /v1/billing/cancel\`; events \`billing.plan_activated\`, \`billing.renewal_due\`, \`billing.grace_started\`, \`billing.downgraded\`, \`billing.cancelled\`
+- Plan limits follow the plan you have paid for; Business has no monthly verification cap
+- Console: Billing tab and account reference. Docs: [Plans & billing](/docs/plans-billing)
 
 **Hosted API: webhooks and confirmation watcher (beta)**
 - \`POST /v1/watches\`: watch a transaction until it confirms (or finalizes); one verification per watch

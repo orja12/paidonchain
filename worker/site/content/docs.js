@@ -178,6 +178,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 501 / 503 | \`WEBHOOKS_UNAVAILABLE\` | webhooks need the Durable Object binding and a signing key; 503: retry |
 | 501 | \`CLAIMS_UNAVAILABLE\` | this deployment has no claims ledger (self-hosted without the Durable Object binding) |
 | 503 | \`CLAIMS_UNAVAILABLE\` | the claims ledger did not answer; retry |
+| 400-503 | \`BILLING_NOT_OPEN\`, \`BAD_PLAN\`, \`ALREADY_SUBSCRIBED\`, \`BILLING_MISCONFIGURED\`, \`BAD_ACCOUNT\`, \`BAD_PERIOD\` | [plans and billing](/docs/plans-billing#endpoints) |
 | 503 | \`BILLING_UNAVAILABLE\` | usage could not be read or updated; nothing was billed, retry |
 | 500 | \`INTERNAL\` | unexpected error; please report the \`request_id\` |
 
@@ -190,6 +191,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`POST /v1/keys\` | no | create an API key (3 per network per day) |
 | \`GET /v1/usage\` | key | this month's usage and credits |
 | \`GET /v1/account\` | key | plan, limits, usage and billed verifications per day (last 30 days) |
+| \`GET /v1/billing\`, \`POST /v1/billing/upgrade\`, \`POST /v1/billing/cancel\` | key | plan, renewals and upgrades: see [Plans & billing](/docs/plans-billing) |
 | \`POST /v1/keys/rotate\` | key | replace your key; the old one stops working within about a minute, and usage, claims, webhooks and checkouts stay with the account |
 | \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
 | \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin) |

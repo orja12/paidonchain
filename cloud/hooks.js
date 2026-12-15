@@ -9,8 +9,10 @@
 import { verifyPayment, signWebhook, CHAINS } from "../src/index.js";
 import { rpcFor, getSigner, buildReceipt } from "../worker/core.js";
 import { Checkouts } from "./checkout.js";
+import { Billing } from "./billing.js";
 
-export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired", "checkout.paid", "checkout.expired", "checkout.renewal_due", "ping"];
+export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired", "checkout.paid", "checkout.expired", "checkout.renewal_due",
+  "billing.plan_activated", "billing.renewal_due", "billing.grace_started", "billing.downgraded", "billing.cancelled", "ping"];
 export const EVENT_API_VERSION = "2026-12-15";
 const RETRY_DELAYS_S = [10, 60, 300, 1800, 7200, 21600];   // 7 attempts over about 8.6 hours
 const DISABLE_AFTER_FAILURES = 15;                           // consecutive failed attempts
@@ -60,6 +62,7 @@ export class Hooks {
       next_at INTEGER NOT NULL, last_code INTEGER, last_error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries (status, next_at)");
     this.checkouts = new Checkouts(ctx, env, this);
+    this.billing = new Billing(ctx, this);
   }
 
   rows(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
@@ -295,7 +298,7 @@ export class Hooks {
   nextDue() {
     const a = this.one("SELECT MIN(next_check_at) AS t FROM watches WHERE status = 'watching'")?.t;
     const b = this.one("SELECT MIN(next_at) AS t FROM deliveries WHERE status = 'pending'")?.t;
-    const ts = [a, b, ...this.checkouts.nextDue()].filter(x => x != null);
+    const ts = [a, b, ...this.checkouts.nextDue(), ...this.billing.nextDue()].filter(x => x != null);
     return ts.length ? Math.min(...ts) : null;
   }
   async schedule() {
@@ -310,6 +313,7 @@ export class Hooks {
     for (const d of this.rows("SELECT * FROM deliveries WHERE status = 'pending' AND next_at <= ? ORDER BY next_at LIMIT ?", now, MAX_DELIVERIES_PER_RUN)) await this.deliver(d);
     for (const w of this.rows("SELECT * FROM watches WHERE status = 'watching' AND next_check_at <= ? ORDER BY next_check_at LIMIT ?", now, MAX_WATCHES_PER_RUN)) await this.checkWatch(w);
     await this.checkouts.run(now);
+    await this.billing.run(now);
     // deliveries created during this run go out on the next alarm (at least 1 s later)
     await this.ctx.storage.deleteAlarm();
     await this.schedule();

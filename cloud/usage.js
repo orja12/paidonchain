@@ -10,8 +10,8 @@ import { PLANS } from "./plans.js";
 const month = () => new Date().toISOString().slice(0, 7);
 
 export class Usage {
-  constructor(ctx) {
-    this.sql = ctx.storage.sql;
+  constructor(ctx, billing) {
+    this.sql = ctx.storage.sql; this.billing = billing;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS account (
       k INTEGER PRIMARY KEY CHECK (k = 1), imported INTEGER NOT NULL DEFAULT 0, plan TEXT NOT NULL DEFAULT 'free',
       month TEXT NOT NULL, free_used INTEGER NOT NULL DEFAULT 0, credits INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0)`);
@@ -31,13 +31,14 @@ export class Usage {
       this.sql.exec("UPDATE account SET imported = 1, free_used = ?, credits = ?, total = ? WHERE k = 1",
         sameMonth ? Number(snapshot.freeUsed) || 0 : 0, Number(snapshot.credits) || 0, Number(snapshot.total) || 0);
     } else if (!r.imported) this.sql.exec("UPDATE account SET imported = 1 WHERE k = 1");
-    if (snapshot && snapshot.plan && PLANS[snapshot.plan]) this.sql.exec("UPDATE account SET plan = ? WHERE k = 1", snapshot.plan);
     return this.out();
   }
-  limits() { const p = PLANS[this.row().plan]; return p && p.available ? p : PLANS.free; }
+  /** Limits of the plan the account is entitled to right now (paid, or in grace), else Free. */
+  plan() { return this.billing ? this.billing.state().plan : "free"; }
+  limits() { return PLANS[this.plan()] || PLANS.free; }
   out() {
     const r = this.row(), l = this.limits();
-    return { month: r.month, free_used: r.free_used, free_limit: l.verificationsPerMonth ?? PLANS.free.verificationsPerMonth, credits: r.credits, total_verifications: r.total, plan: r.plan in PLANS && PLANS[r.plan].available ? r.plan : "free" };
+    return { month: r.month, free_used: r.free_used, free_limit: l.verificationsPerMonth, credits: r.credits, total_verifications: r.total, plan: this.plan() };
   }
   /** Spend one verification: monthly allowance first, then credits. Returns { spent: "free" | "credit" | null, usage }. */
   consume(snapshot) {

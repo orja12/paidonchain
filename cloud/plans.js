@@ -1,28 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// PaidOnChain Cloud: plan limits. Paid plans are flat monthly prices with included caps, never a
-// percentage of payment volume. Only "free" is available today; the others are defined so limits and
-// gating are enforced in one place once billing for them is switched on (available: true).
+// PaidOnChain Cloud: plans. Paid plans are flat monthly prices with included caps, never a percentage of
+// payment volume. They are bought with PaidOnChain's own non-custodial stablecoin checkout (cloud/billing.js)
+// and renewed by paying a renewal link; nothing is ever debited automatically.
+// `purchasable` only says whether a plan can be bought from the API (Pro) or only by quote (Business);
+// whether buying is open at all is a deployment setting (BILLING_ENABLED, see cloud/billing.js).
+
+export const PERIOD_DAYS = 30;
+export const GRACE_DAYS = 3;
 
 export const PLANS = {
   free: {
-    name: "Free", available: true, priceMonthly: 0,
+    name: "Free", purchasable: false, priceMonthly: 0,
     verificationsPerMonth: 100, webhookEndpoints: 3, activeWatches: 25, activeCheckouts: 25,
     eventRetention: 500, deliveryLogRetention: 200,
   },
   pro: {
-    name: "Pro", available: false, priceMonthly: null,   // flat monthly price, set when the plan opens
+    name: "Pro", purchasable: true, priceMonthly: "29",
     verificationsPerMonth: 50000, webhookEndpoints: 10, activeWatches: 1000, activeCheckouts: 1000,
     eventRetention: 10000, deliveryLogRetention: 5000,
   },
   business: {
-    name: "Business", available: false, priceMonthly: null,   // custom
+    name: "Business", purchasable: false, priceFrom: "149",   // custom quote: high volume, custom terms
     verificationsPerMonth: null, webhookEndpoints: 50, activeWatches: 10000, activeCheckouts: 10000,
     eventRetention: 100000, deliveryLogRetention: 50000,
   },
 };
 
-/** Limits for an account. Unknown or not-yet-available plans fall back to Free. */
+/** Limits for an account's effective plan (see Billing.state). Unknown plans fall back to Free. */
 export function limitsFor(account) {
-  const p = PLANS[account && account.plan];
-  return p && p.available ? p : PLANS.free;
+  return PLANS[account && account.plan] || PLANS.free;
 }

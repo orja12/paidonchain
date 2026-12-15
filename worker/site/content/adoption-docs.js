@@ -238,4 +238,65 @@ Until a dedicated plugin is available ([roadmap](/roadmap)), WooCommerce stores 
 - No refunds or chargebacks: refund by sending funds back from your wallet, and release the claim with \`POST /v1/claims/release\` if the order is reused.
 - PaidOnChain does not collect buyer data or KYC; your store keeps its own customer records.
 ` },
+{ path: "/docs/plans-billing", title: "Plans & billing", desc: "Free, Pro ($29/month) and Business plans: flat monthly prices with included caps, paid with a non-custodial stablecoin checkout, with renewal links and a 3-day grace period.", body: `
+# Plans & billing
+
+PaidOnChain plans are **flat monthly prices with included caps**, never a percentage of your payment volume. You pay for them the same way your customers pay you: with a **non-custodial stablecoin checkout**. You send USDC or USDT straight to PaidOnChain's wallet. Nothing is charged automatically, and no payment details are stored.
+
+| Plan | Price | Included |
+|---|---|---|
+| Free | $0 | 100 verifications a month, 3 webhook endpoints, 25 active watches, 25 open checkouts |
+| Pro | $29 / month | 50,000 verifications a month, 10 webhook endpoints, 1,000 active watches, 1,000 open checkouts, longer event history |
+| Business | from $149 / month | custom quote for high volume or custom terms; no monthly verification cap |
+
+Paid plans are opening soon. Until then, \`POST /v1/billing/upgrade\` answers \`BILLING_NOT_OPEN\` and every account stays on Free. Prepaid credits (\`POST /v1/credits\`) keep working on every plan.
+
+## Upgrade to Pro
+
+\`\`\`bash
+curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/billing/upgrade \\
+  -H "authorization: Bearer poc_…" -H "content-type: application/json" -d '{"plan":"pro"}'
+\`\`\`
+
+The response contains a checkout (\`checkout.url\`). Pay it in USDC or USDT on any of the listed networks. Once it confirms, your account is on Pro for 30 days. Your [webhooks](/docs/webhooks) receive \`billing.plan_activated\`. Buying a plan does not use a verification.
+
+You can also upgrade from the [console](/console).
+
+## Renewals and the grace period
+
+- **3 days before the period ends**, a renewal link is created. You receive \`billing.renewal_due\` with its \`url\`, and the console shows it. Pay it whenever you like.
+- **Pay before the due date or during the 3-day grace period**, and the next 30 days run from the old due date, so your billing date never drifts.
+- **During grace** (\`billing.grace_started\`), everything keeps working with Pro limits.
+- **After grace** without payment, the account moves back to Free (\`billing.downgraded\`). Nothing is deleted. Paying the renewal link afterwards (it stays open for 7 days after the due date) starts a new 30-day period from that moment.
+- **Cancel** with \`POST /v1/billing/cancel\`: you keep Pro until the end of the period you paid for, then the account moves to Free. No further renewal links are created.
+
+## Business
+
+Business is priced by quote. Send us your expected volume and requirements, including your **account reference** (shown in the console under *Overview*, or as \`account_ref\` in \`GET /v1/account\`). We send a checkout link for your quote; paying it activates Business for the agreed period, with renewal links like Pro.
+
+## Endpoints
+
+| Method & path | Purpose |
+|---|---|
+| \`GET /v1/billing\` | your plan, status (\`free\`, \`active\`, \`grace\`, \`lapsed\`), \`paid_until\`, \`grace_until\`, open payment link, history; plans and prices; whether buying is open |
+| \`POST /v1/billing/upgrade\` | \`{ "plan": "pro" }\`: get a checkout for the plan (returns the open one if you already have it) |
+| \`POST /v1/billing/cancel\` | stop renewals; the plan stays until \`paid_until\` |
+
+Errors: \`BILLING_NOT_OPEN\` (403), \`BAD_PLAN\` (400), \`ALREADY_SUBSCRIBED\` (409), \`BILLING_UNAVAILABLE\` (501/503), \`BILLING_MISCONFIGURED\` (500).
+
+Events: \`billing.plan_activated\`, \`billing.renewal_due\`, \`billing.grace_started\`, \`billing.downgraded\`, \`billing.cancelled\`.
+
+## Self-hosting
+
+The same flow works on your own deployment, paying your own wallet:
+
+| Setting | Meaning |
+|---|---|
+| \`BILLING_ENABLED\` | \`true\` opens \`POST /v1/billing/upgrade\` |
+| \`BILLING_PAY_TO_EVM\`, \`BILLING_PAY_TO_TRON\`, \`BILLING_PAY_TO_SOLANA\` | your receiving addresses; plans can be paid on the networks you set |
+| \`BILLING_TESTNET\` | \`true\`: Base Sepolia test USDC only, for end-to-end testing |
+| \`ADMIN_TOKEN\` (secret, 32+ characters) | enables \`POST /admin/billing/quotes\` \`{ account_ref, amount, plan?, period_days?, title? }\` for custom quotes; without it the route does not exist |
+
+Billing needs the account Durable Object binding (\`LEDGER\`). All billing code lives in \`cloud/\` (AGPL-3.0-only).
+` },
 ];

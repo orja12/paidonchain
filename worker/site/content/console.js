@@ -17,7 +17,7 @@ export function consolePage() {
 </section>
 <section id="c-app" hidden>
 <div class="c-head"><div class="seg" id="c-tabs" role="tablist" aria-label="Console sections">
-<button type="button" role="tab" data-s="overview">Overview</button><button type="button" role="tab" data-s="checkouts">Checkouts</button><button type="button" role="tab" data-s="claims">Claims</button><button type="button" role="tab" data-s="webhooks">Webhooks</button><button type="button" role="tab" data-s="events">Events</button><button type="button" role="tab" data-s="watches">Watches</button><button type="button" role="tab" data-s="keys">Key</button>
+<button type="button" role="tab" data-s="overview">Overview</button><button type="button" role="tab" data-s="billing">Billing</button><button type="button" role="tab" data-s="checkouts">Checkouts</button><button type="button" role="tab" data-s="claims">Claims</button><button type="button" role="tab" data-s="webhooks">Webhooks</button><button type="button" role="tab" data-s="events">Events</button><button type="button" role="tab" data-s="watches">Watches</button><button type="button" role="tab" data-s="keys">Key</button>
 </div><button class="btn sm" type="button" id="c-signout">Sign out</button></div>
 <p class="c-note" id="c-note" role="status" hidden></p>
 <div class="panel c-panel" id="c-panel" role="tabpanel" aria-live="polite"></div>

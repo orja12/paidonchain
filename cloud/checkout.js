@@ -7,6 +7,7 @@
 // the next checkout is created a few days before it is due and announced with checkout.renewal_due.
 import { CHAINS, paymentURI, resolveToken, toUnits, fromUnits } from "../src/index.js";
 import { normTx } from "../worker/core.js";
+import { onPlatformEvent } from "./billing.js";
 
 const MAX_SUBMITS = 10;              // per checkout, so a public page cannot burn the merchant's quota
 const DEFAULT_TTL_S = 3600, MAX_TTL_S = 7 * 86400;
@@ -164,6 +165,8 @@ export class Checkouts {
       const renewAt = s.renew_every_days ? now + (s.renew_every_days - Math.min(s.renew_notice_days, s.renew_every_days - 1)) * 86400e3 : null;
       this.sql.exec("UPDATE checkouts SET status = 'paid', paid_at = ?, receipt = ?, result = ?, renew_at = ? WHERE id = ?", now, data.receipt ? JSON.stringify(data.receipt) : null, JSON.stringify(data.result), renewAt, c.id);
       await this.hooks.emit("checkout.paid", { checkout: this.get(c.id) });
+      // plan checkouts: only ever set by the server (never by checkoutSpec), so a merchant cannot grant plans
+      if (s.platform_billing === true) await onPlatformEvent(this.env, "checkout.paid", this.get(c.id));
       return;
     }
     if (["payment.failed", "payment.underpaid", "payment.expired"].includes(type) && c.status === "pending") {
@@ -192,6 +195,7 @@ export class Checkouts {
       const r = await this.create(spec, { origin: c.origin, limit: limit ?? 1e9, handle: c.id.slice(4, 16), renewalOf: c.id });
       this.sql.exec("UPDATE checkouts SET renew_at = NULL, renewed_by = ? WHERE id = ?", r.checkout?.id ?? null, c.id);
       if (r.checkout) await this.hooks.emit("checkout.renewal_due", { checkout: this.get(r.checkout.id), previous_checkout_id: c.id, due_at: iso(dueAt), customer_ref: s.customer_ref });
+      if (r.checkout && s.platform_billing === true) await onPlatformEvent(this.env, "checkout.renewal_due", this.get(r.checkout.id));
     }
   }
 }

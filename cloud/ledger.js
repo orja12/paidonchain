@@ -27,7 +27,7 @@ export class Ledger {
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS claims_by_time ON claims (claimed_at DESC)");
     this.hooks = new Hooks(ctx, env, this);   // watcher, events and webhooks for the same account
-    this.usage = new Usage(ctx);              // verification allowance, credits and plan
+    this.usage = new Usage(ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
   }
 
   async alarm() { return this.hooks.alarm(); }
@@ -91,6 +91,11 @@ export class Ledger {
       case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
       case "/hooks/watches/get": out = { watch: this.hooks.getWatch(q.get("id")) }; break;
       case "/hooks/watches/cancel": out = await this.hooks.cancelWatch(body.id); break;
+      case "/billing/state": out = { billing: this.hooks.billing.state() }; break;
+      case "/billing/activate": out = await this.hooks.billing.activate(body); break;
+      case "/billing/renewal_due": out = await this.hooks.billing.renewalDue(body); break;
+      case "/billing/pending": out = { billing: this.hooks.billing.setPending(body.pending) }; break;
+      case "/billing/cancel": out = await this.hooks.billing.cancel(); break;
       case "/usage/sync": out = { usage: this.usage.sync(body.snapshot) }; break;
       case "/usage/consume": out = this.usage.consume(body.snapshot); break;
       case "/usage/refund": out = this.usage.refund(body.spent); break;
@@ -125,6 +130,7 @@ export function ledgerFor(env, accountId) {
     release: (chain, tx) => call("/release", { chain, tx }).then(x => x.released),
     hooks: (path, body) => call("/hooks/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
+    billing: (path, body) => call("/billing/" + path, body),
     checkouts: (path, body) => call("/checkouts" + (!path ? "" : path.startsWith("?") ? path : "/" + path), body),
     list: (limit, before) => call(`/list?limit=${encodeURIComponent(limit ?? 50)}` + (before != null ? `&before=${encodeURIComponent(before)}` : "")),
   };

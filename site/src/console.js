@@ -45,7 +45,7 @@ function meter(pct, u) {
 // ---------- sections ----------
 async function overview() {
   const a = await api("/v1/account");
-  const u = a.usage, pct = Math.min(100, Math.round((u.free_used / Math.max(u.free_limit, 1)) * 100));
+  const u = a.usage, pct = u.free_limit == null ? 0 : Math.min(100, Math.round((u.free_used / Math.max(u.free_limit, 1)) * 100));
   const max = Math.max(1, ...a.daily.map(d => d.verifications));
   const days = [];
   for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 86400e3).toISOString().slice(0, 10); days.push({ day: d, n: (a.daily.find(x => x.day === d) || {}).verifications || 0 }); }
@@ -57,13 +57,13 @@ async function overview() {
   return h("div", {},
     h("div", { class: "c-stats" },
       h("div", { class: "stat" }, h("span", {}, "Plan"), h("b", {}, a.plan.name)),
-      h("div", { class: "stat" }, h("span", {}, `This month (${u.month})`), h("b", {}, `${u.free_used} / ${u.free_limit}`), meter(pct, u)),
+      h("div", { class: "stat" }, h("span", {}, `This month (${u.month})`), h("b", {}, u.free_limit == null ? `${u.free_used}` : `${u.free_used} / ${u.free_limit}`), meter(pct, u)),
       h("div", { class: "stat" }, h("span", {}, "Prepaid credits"), h("b", {}, u.credits.toLocaleString())),
       h("div", { class: "stat" }, h("span", {}, "All-time verifications"), h("b", {}, u.total_verifications.toLocaleString()))),
     h("h3", {}, "Billed verifications, last 30 days"), days.some(d => d.n) ? svg : h("p", { class: "c-empty" }, "No billed verifications in the last 30 days."),
     h("h3", {}, "Plan limits"),
     h("ul", { class: "c-limits" }, h("li", {}, `${lim.webhook_endpoints} webhook endpoints`), h("li", {}, `${lim.active_watches} active watches`), h("li", {}, `${lim.active_checkouts} open checkouts`), h("li", {}, `${lim.event_retention} most recent events kept`)),
-    h("p", { class: "fine" }, "Paid plans will be flat monthly prices with included caps and are not available yet. ", h("a", { href: "/pricing" }, "Pricing"), ". Buy credits with ", h("code", {}, "POST /v1/credits"), "."),
+    h("p", { class: "fine" }, "Account reference: ", h("code", {}, a.account_ref || "–"), " (quote it when you ask for a Business quote). Plans: ", h("a", { href: "#billing", on: { click: e => { e.preventDefault(); show("billing"); } } }, "Billing"), ". Buy credits with ", h("code", {}, "POST /v1/credits"), "."),
     h("h3", {}, "Sandbox"),
     h("p", { class: "fine" }, "Use the testnets (", h("code", {}, "base-sepolia"), ", ", h("code", {}, "ethereum-sepolia"), ", ", h("code", {}, "arbitrum-sepolia"), ") with free test USDC to try verification, webhooks and checkout end to end. Testnet calls count like any other verification."));
 }
@@ -151,7 +151,39 @@ async function watches() {
       rows, "No watches yet. POST /v1/watches, or let hosted checkouts create them."));
 }
 
-const SECTIONS = { overview, keys, checkouts, claims, webhooks, events, watches };
+async function billing() {
+  const r = await api("/v1/billing");
+  if (!r.ok) return h("p", { class: "c-empty" }, r.error || "Billing is not available on this deployment.");
+  const b = r.billing, pro = r.plans.find(p => p.id === "pro"), biz = r.plans.find(p => p.id === "business");
+  const statusText = { free: "Free plan", active: `Active until ${fmt(b.paid_until)}`, grace: `Payment due: grace period until ${fmt(b.grace_until)}`, lapsed: "Back on Free (the last period was not renewed)" }[b.status];
+  const kids = [
+    h("div", { class: "c-stats" },
+      h("div", { class: "stat" }, h("span", {}, "Plan"), h("b", {}, (r.plans.find(p => p.id === b.plan) || {}).name || b.plan), h("small", {}, statusText)),
+      h("div", { class: "stat" }, h("span", {}, "Renewal"), h("b", {}, b.subscribed_plan ? (b.renews ? "Renewal links on" : "Cancelled") : "–"), h("small", {}, b.subscribed_plan && b.renews ? `Link arrives ${3} days before the due date` : ""))),
+  ];
+  if (b.pending_checkout) kids.push(h("div", { class: "c-note ok" }, b.pending_checkout.kind === "renewal" ? "Your renewal is ready: " : "Your payment link: ",
+    h("a", { href: b.pending_checkout.url, target: "_blank", rel: "noopener" }, "pay with USDC or USDT"), ` (valid until ${fmt(b.pending_checkout.expires_at)}).`));
+  if (b.status === "grace") kids.push(h("p", { class: "c-note bad" }, "Your period has ended. Pay the renewal link before the grace period ends to keep Pro limits."));
+  const up = h("button", { class: "btn primary", type: "button", disabled: !r.open || (b.subscribed_plan === "pro" && b.renews && b.status !== "lapsed") ? true : null, on: { click: async () => {
+    up.disabled = true; const x = await api("/v1/billing/upgrade", { method: "POST", body: JSON.stringify({ plan: "pro" }) });
+    if (x.ok) { note("Payment link ready. It opens in a new tab.", "ok"); window.open(x.checkout.url, "_blank", "noopener"); show("billing"); } else { note(`${x.code}: ${x.error}`, "bad"); up.disabled = false; }
+  } } }, `Upgrade to Pro, $${pro.price_monthly} / month`);
+  let armed = false;
+  const cancel = h("button", { class: "btn", type: "button", on: { click: async () => {
+    if (!armed) { armed = true; cancel.textContent = "Click again to cancel renewals"; cancel.classList.add("danger"); setTimeout(() => { armed = false; cancel.textContent = "Cancel renewals"; cancel.classList.remove("danger"); }, 5000); return; }
+    const x = await api("/v1/billing/cancel", { method: "POST" }); note(x.ok ? "Renewals cancelled. Your plan stays until the end of the paid period." : x.error, x.ok ? "ok" : "bad"); show("billing");
+  } } }, "Cancel renewals");
+  kids.push(h("div", { class: "acts" }, up, b.subscribed_plan && b.renews ? cancel : null, h("a", { class: "btn", href: "/docs/plans-billing" }, "How plans work")));
+  if (!r.open) kids.push(h("p", { class: "fine" }, r.testnet ? "" : "Paid plans are opening soon. Until then every account is on Free; credits keep working."));
+  if (r.testnet) kids.push(h("p", { class: "c-note" }, "Test mode: plans are paid with Base Sepolia test USDC."));
+  kids.push(h("h3", {}, "Plans"), table([["Plan", p => p.name], ["Price", p => p.price_monthly != null ? (p.price_monthly === 0 ? "$0" : `$${p.price_monthly} / month`) : `from $${p.price_from} / month`],
+    ["Verifications / month", p => p.limits.verifications_per_month == null ? "no cap" : p.limits.verifications_per_month.toLocaleString()], ["Webhooks", p => String(p.limits.webhook_endpoints)], ["Open checkouts", p => p.limits.active_checkouts.toLocaleString()]], r.plans, ""));
+  kids.push(h("p", { class: "fine" }, `Business (from $${biz.price_from} / month) is priced by quote: `, h("a", { href: "/contact" }, "contact us"), " with your account reference."));
+  if (b.history.length) kids.push(h("h3", {}, "History"), table([["When", x => fmt(x.at)], ["Event", x => x.event], ["Plan", x => x.plan], ["Until", x => fmt(x.until)], ["Transaction", x => x.tx ? h("code", { title: x.tx }, short(x.tx, 6)) : ""]], [...b.history].reverse(), ""));
+  return h("div", {}, ...kids);
+}
+
+const SECTIONS = { overview, billing, keys, checkouts, claims, webhooks, events, watches };
 async function show(name) {
   if (!SECTIONS[name]) name = "overview";
   document.querySelectorAll("#c-tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.s === name)));

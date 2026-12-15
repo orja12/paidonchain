@@ -8,7 +8,8 @@ import { ASSETS } from "./site/assets.js";
 import { openapi, postman, llmsTxt } from "./openapi.js";
 import { LIB_SOURCES } from "./lib-sources.js";
 import { ledgerFor } from "../cloud/ledger.js";
-import { limitsFor } from "../cloud/plans.js";
+import { limitsFor, PLANS, GRACE_DAYS, PERIOD_DAYS } from "../cloud/plans.js";
+import { billingConfig, planCheckoutSpec, PLATFORM_AID } from "../cloud/billing.js";
 import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
 import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt } from "./core.js";
 export { rpcFor, normTx } from "./core.js";
@@ -58,6 +59,21 @@ export function consume(acct) {
   if (acct.credits > 0) { acct.credits--; return "credit"; }
   return null;
 }
+// The platform billing account's public routing handle (for /pay links of plan checkouts).
+async function platformHandle(env) {
+  let h = await env.KV.get(P + "platform-handle");
+  if (!h) {
+    h = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
+    await env.KV.put(P + "handle:" + h, PLATFORM_AID); await env.KV.put(P + "platform-handle", h);
+  }
+  return h;
+}
+async function timingSafeEqual(a, b) {
+  const [x, y] = await Promise.all([sha256(String(a)), sha256(String(b))]);
+  let d = 0; for (let i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return d === 0;
+}
+
 // ---- billing: usage and credits live in the account's Durable Object when it is bound (atomic, and
 // clear of the KV Free-plan write limit); self-hosted deploys without it fall back to the KV record.
 export const aidOf = a => a.aid ?? a.id;   // stable account id; survives key rotation
@@ -167,12 +183,13 @@ export default {
           if (error) return err(error[0], error[1], error[2], rid);
           const acct = { id: acctId, aid: acctId };   // the merchant's usage lives in their Durable Object
           let spent;
-          try { spent = await bill(env, acct); } catch { return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
+          if (acctId === PLATFORM_AID) spent = "none";   // PaidOnChain's own plan checkouts
+          else try { spent = await bill(env, acct); } catch { return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
           if (!spent) return err("CHECKOUT_UNAVAILABLE", "This merchant cannot accept payments right now. Please contact them.", 402, rid);
           let r;
           try { r = await ledger.checkouts("submit", { id: cid, option: b.option, tx: b.tx, watchLimit: limitsFor({ plan: acct.usageNow?.plan }).activeWatches }); }
           catch { await unbill(env, acct, spent); return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
-          if (r.error || !r.billable) await unbill(env, acct, spent);
+          if ((r.error || !r.billable) && spent !== "none") await unbill(env, acct, spent);
           if (r.error) return err(r.error[0], r.error[1], { NOT_FOUND: 404, EXPIRED: 410, PENDING: 409, ALREADY_CLAIMED: 409, TOO_MANY_ATTEMPTS: 429, LIMIT_REACHED: 429 }[r.error[0]] || 400, rid);
           return json({ ok: true, checkout: r.checkout, request_id: rid }, 200, rid);
         }
@@ -180,9 +197,81 @@ export default {
       return err("METHOD_NOT_ALLOWED", "Unsupported method", 405, rid);
     }
 
+    // ---- operator-only: Business quotes. Disabled (404) unless an ADMIN_TOKEN secret is set. ----
+    if (path === "/admin/billing/quotes") {
+      const tok = env.ADMIN_TOKEN, given = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!tok || tok.length < 32) return err("NOT_FOUND", "No such API route", 404, rid);
+      if (req.method !== "POST" || !(await timingSafeEqual(given, tok))) return err("UNAUTHORIZED", "Unauthorized", 401, rid);
+      const { body: b, error } = await readJson(req);
+      if (error) return err(error[0], error[1], error[2], rid);
+      const platform = ledgerFor(env, PLATFORM_AID);
+      if (!platform) return err("BILLING_UNAVAILABLE", "Plans are not available on this deployment.", 501, rid);
+      if (!/^[0-9a-f]{12}$/.test(b.account_ref || "")) return err("BAD_ACCOUNT", "account_ref must be the 12-character reference shown in the customer's console", 400, rid);
+      const aid = await env.KV.get(P + "handle:" + b.account_ref);
+      if (!aid || aid === PLATFORM_AID) return err("BAD_ACCOUNT", "Unknown account_ref", 400, rid);
+      const plan = b.plan ?? "business";
+      if (!PLANS[plan] || plan === "free") return err("BAD_PLAN", "plan must be pro or business", 400, rid);
+      if (!/^\d+(\.\d+)?$/.test(String(b.amount ?? "")) || Number(b.amount) <= 0) return err("BAD_AMOUNT", "amount must be a positive decimal string", 400, rid);
+      const days = b.period_days ?? PERIOD_DAYS;
+      if (!(Number.isInteger(days) && days >= 1 && days <= 366)) return err("BAD_PERIOD", "period_days must be 1-366", 400, rid);
+      const v = planCheckoutSpec(env, { aid, plan, amount: String(b.amount), periodDays: days, title: b.title });
+      if (v.error) return err(v.error[0], v.error[1], 400, rid);
+      const c = await platform.checkouts("create", { spec: { ...v.spec, platform_billing: true }, origin: url.origin, limit: 1e9, handle: await platformHandle(env) });
+      if (c.error) return err(c.error[0], c.error[1], 500, rid);
+      await ledgerFor(env, aid).billing("pending", { pending: { checkout_id: c.checkout.id, url: c.checkout.url, expires_at: c.checkout.expires_at, plan, kind: "quote" } });
+      return json({ ok: true, checkout: c.checkout, request_id: rid }, 201, rid);
+    }
+
     if (path.startsWith("/v1/")) {
       const acct = await getAccount(env, req);
       if (!acct) return err("UNAUTHORIZED", "Missing or invalid API key. Create one with POST /v1/keys.", 401, rid);
+
+      // ---- plans and billing (cloud/billing.js, AGPL-3.0-only) ----
+      if (path === "/v1/billing" || path === "/v1/billing/upgrade" || path === "/v1/billing/cancel") {
+        const ledger = ledgerFor(env, aidOf(acct)), platform = ledgerFor(env, PLATFORM_AID);
+        if (!ledger || !platform) return err("BILLING_UNAVAILABLE", "Plans are not available on this deployment.", 501, rid);
+        const cfg = billingConfig(env);
+        try {
+          await usageOf(env, acct);   // make sure the account object exists and balances are imported
+          if (req.method === "GET" && path === "/v1/billing") {
+            const { billing } = await ledger.billing("state");
+            return json({ ok: true, billing, open: cfg.open, testnet: cfg.testnet, grace_days: GRACE_DAYS, period_days: PERIOD_DAYS,
+              plans: Object.entries(PLANS).map(([id, p]) => ({ id, name: p.name, price_monthly: p.priceMonthly ?? null, price_from: p.priceFrom ?? null, purchasable: p.purchasable && cfg.open,
+                limits: { verifications_per_month: p.verificationsPerMonth, webhook_endpoints: p.webhookEndpoints, active_watches: p.activeWatches, active_checkouts: p.activeCheckouts, event_retention: p.eventRetention } })),
+              request_id: rid }, 200, rid);
+          }
+          if (req.method === "POST" && path === "/v1/billing/upgrade") {
+            if (!cfg.open) return err("BILLING_NOT_OPEN", "Paid plans are not open yet. Your account stays on Free.", 403, rid);
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            const plan = b.plan ?? "pro";
+            if (!PLANS[plan] || !PLANS[plan].purchasable) return err("BAD_PLAN", plan === "business" ? "Business is priced by quote: contact us and we send a checkout link." : "Unknown plan", 400, rid);
+            const { billing } = await ledger.billing("state");
+            if (billing.pending_checkout && billing.pending_checkout.plan === plan) {
+              const cur = await platform.checkouts(`get?id=${billing.pending_checkout.checkout_id}&public=1`);
+              if (cur.checkout && ["open", "pending"].includes(cur.checkout.status)) return json({ ok: true, checkout: cur.checkout, existing: true, request_id: rid }, 200, rid);
+            }
+            if (billing.subscribed_plan === plan && billing.renews && ["active", "grace"].includes(billing.status))
+              return err("ALREADY_SUBSCRIBED", `You are on ${PLANS[plan].name} until ${billing.paid_until}; a renewal link arrives ${3} days before it is due.`, 409, rid);
+            const v = planCheckoutSpec(env, { aid: aidOf(acct), plan, amount: PLANS[plan].priceMonthly });
+            if (v.error) return err("BILLING_MISCONFIGURED", "Billing settings are invalid: " + v.error[1], 500, rid);
+            const c = await platform.checkouts("create", { spec: { ...v.spec, platform_billing: true }, origin: url.origin, limit: 1e9, handle: await platformHandle(env) });
+            if (c.error) return err(c.error[0], c.error[1], 500, rid);
+            await ledger.billing("pending", { pending: { checkout_id: c.checkout.id, url: c.checkout.url, expires_at: c.checkout.expires_at, plan, kind: "upgrade" } });
+            return json({ ok: true, checkout: c.checkout, request_id: rid }, 201, rid);
+          }
+          if (req.method === "POST" && path === "/v1/billing/cancel") {
+            const r = await ledger.billing("cancel");
+            if (r.last_checkout) {
+              await platform.checkouts("stop-renewal", { id: r.last_checkout }).catch(() => null);
+              const last = await platform.checkouts(`get?id=${r.last_checkout}`).catch(() => ({}));
+              if (last.checkout?.renewed_by) await platform.checkouts("cancel", { id: last.checkout.renewed_by }).catch(() => null);   // an open renewal link
+            }
+            return json({ ok: true, billing: r.state, request_id: rid }, 200, rid);
+          }
+        } catch { return err("BILLING_UNAVAILABLE", "Billing is temporarily unavailable. Retry.", 503, rid); }
+        return err("METHOD_NOT_ALLOWED", "Use GET /v1/billing, POST /v1/billing/upgrade or POST /v1/billing/cancel", 405, rid);
+      }
 
       if (req.method === "POST" && path === "/v1/keys/rotate") {
         // Replace this key with a new one for the same account; the old key is removed. Data, usage,
@@ -196,11 +285,15 @@ export default {
       if (req.method === "GET" && path === "/v1/account") {
         let u;
         try { u = await usageOf(env, acct); } catch { return err("BILLING_UNAVAILABLE", "Account data is temporarily unavailable. Retry.", 503, rid); }
-        const plan = limitsFor({ plan: u.plan || acct.plan });
+        const plan = limitsFor({ plan: u.plan });
         let daily = [];
         const l = ledgerFor(env, aidOf(acct));
         if (l) try { daily = (await l.usage("daily?days=" + encodeURIComponent(url.searchParams.get("days") || 30))).days; } catch { /* chart optional */ }
-        return json({ ok: true, plan: { id: u.plan || "free", name: plan.name, limits: { verifications_per_month: plan.verificationsPerMonth, webhook_endpoints: plan.webhookEndpoints, active_watches: plan.activeWatches, active_checkouts: plan.activeCheckouts, event_retention: plan.eventRetention } },
+        if (!acct.handle && ledgerFor(env, aidOf(acct))) {   // public account reference (also routes checkout pages)
+          acct.handle = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
+          await env.KV.put(P + "handle:" + acct.handle, aidOf(acct)); await saveAccount(env, acct);
+        }
+        return json({ ok: true, account_ref: acct.handle ?? null, plan: { id: u.plan || "free", name: plan.name, limits: { verifications_per_month: plan.verificationsPerMonth, webhook_endpoints: plan.webhookEndpoints, active_watches: plan.activeWatches, active_checkouts: plan.activeCheckouts, event_retention: plan.eventRetention } },
           usage: u, daily, created_at: acct.created ? new Date(acct.created).toISOString() : null, features: { claims: !!l, webhooks: !!l && !!(await getSigner(env).catch(() => null)), checkout: !!l }, request_id: rid }, 200, rid);
       }
       if (req.method === "GET" && path === "/v1/usage") {
@@ -335,7 +428,7 @@ export default {
               await env.KV.put(P + "handle:" + acct.handle, aidOf(acct)); await saveAccount(env, acct);
             }
             await usageOf(env, acct);   // make sure balances are in the Durable Object before buyers can submit
-            return out(await ledger.checkouts("create", { spec: v.spec, origin: url.origin, limit: limitsFor(acct).activeCheckouts, handle: acct.handle }), 201);
+            return out(await ledger.checkouts("create", { spec: v.spec, origin: url.origin, limit: limitsFor(await usageOf(env, acct)).activeCheckouts, handle: acct.handle }), 201);
           }
           if (!cid && req.method === "GET") return out(await ledger.checkouts(`?limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}` + (url.searchParams.get("status") ? `&status=${encodeURIComponent(url.searchParams.get("status"))}` : "")));
           if (cid && !action && req.method === "GET") { const r = await ledger.checkouts(`get?id=${cid}`); return r.checkout ? out(r) : err("NOT_FOUND", "No such checkout", 404, rid); }
@@ -351,7 +444,8 @@ export default {
         const [, kind, id, action] = hm;
         const ledger = ledgerFor(env, aidOf(acct));
         if (!ledger) return err("WEBHOOKS_UNAVAILABLE", "Webhooks and watches are not enabled on this deployment.", 501, rid);
-        const limits = limitsFor(acct);
+        let limits;
+        try { limits = limitsFor(await usageOf(env, acct)); } catch { return err("WEBHOOKS_UNAVAILABLE", "Account data unavailable. Retry.", 503, rid); }
         const out = (o, okStatus = 200) => o && o.error ? err(o.error[0], o.error[1], o.error[0] === "NOT_FOUND" ? 404 : o.error[0] === "LIMIT_REACHED" ? 403 : 400, rid) : json({ ok: true, ...o, request_id: rid }, okStatus, rid);
         try {
           if (kind === "webhooks") {
