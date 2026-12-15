@@ -10,7 +10,7 @@ export const NPM = "https://www.npmjs.com/package/paidonchain";
 
 export const DOCS_NAV = [
   { title: "Get started", items: [["Overview", "/docs"], ["Quickstart", "/docs/quickstart"], ["Playground", "/playground"]] },
-  { title: "Reference", items: [["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Library (npm)", "/docs/library"], ["Chains & tokens", "/docs/chains"], ["Chain directory", "/chains"]] },
+  { title: "Reference", items: [["API reference", "/docs/api"], ["Webhooks & watches", "/docs/webhooks"], ["Signed receipts", "/docs/receipts"], ["Library (npm)", "/docs/library"], ["Chains & tokens", "/docs/chains"], ["Chain directory", "/chains"]] },
   { title: "Operate", items: [["Self-hosting", "/docs/self-hosting"], ["Security & limits", "/docs/security"]] },
   { title: "Recipes", items: [["Idempotent fulfillment", "/docs/idempotent-order-fulfillment"], ["Checkout link + polling", "/docs/checkout-link-and-polling"], ["Node / TypeScript backend", "/docs/node-typescript-backend"], ["Python backend", "/docs/verify-usdc-payment-python"], ["Next.js on Base", "/docs/accept-usdc-nextjs-base"], ["Digital downloads (Workers)", "/docs/cloudflare-workers-usdc-paywall"], ["Telegram bot", "/docs/telegram-bot-usdc-payments"], ["Detect incoming payments", "/docs/detect-incoming-usdc-payments"], ["How verification works", "/docs/how-to-verify-usdc-payment"]] },
 ];

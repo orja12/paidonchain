@@ -1,0 +1,122 @@
+// Docs: webhooks and the confirmation watcher.
+export const WEBHOOKS_DOC = { path: "/docs/webhooks", title: "Webhooks & watches", desc: "Get Ed25519-signed webhooks when a payment is detected, confirmed or finalized: the confirmation watcher, event types, signature verification, retries and limits.", body: `
+# Webhooks & watches
+
+Instead of polling \`/v1/verify\` yourself, hand PaidOnChain a transaction to **watch**. It checks the chain with backing-off intervals and sends you **signed webhooks** as the payment is detected, confirmed and (optionally) finalized. Status: beta, included with every hosted key.
+
+## 1. Register an endpoint
+
+\`\`\`bash
+curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/webhooks \\
+  -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
+  -d '{"url":"https://example.com/paidonchain/webhook","events":["payment.confirmed","payment.failed"]}'
+\`\`\`
+
+\`events\` is optional (default \`["*"]\`). The URL must be public \`https\` with a host name. Send yourself a test event with \`POST /v1/webhooks/{id}/test\`.
+
+## 2. Watch a payment
+
+When the buyer submits a transaction hash, create a watch with the same fields as \`/v1/verify\`:
+
+\`\`\`bash
+curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/watches \\
+  -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
+  -d '{"chain":"base","tx":"0x…","to":"0xYou","min_amount":"19","order_id":"1042","claim":true,"until":"confirmed"}'
+\`\`\`
+
+| Field | Notes |
+|---|---|
+| \`chain\`, \`token\`, \`allow_bridged\`, \`decimals\`, \`tx\`, \`to\`, \`min_amount\`, \`min_confirmations\`, \`finality\` | as in [/v1/verify](/docs/api#post-v1-verify) |
+| \`order_id\` | adds a signed receipt to the confirmation event |
+| \`claim\` | \`true\`: claim the transaction for \`order_id\` when it confirms ([double-claim protection](/docs/api#double-claim-protection)) |
+| \`until\` | \`confirmed\` (default) or \`finalized\`: keep watching until the block is final |
+| \`expires_in\` | seconds, 60-86400 (default 3600). A transaction that never confirms in time ends with \`payment.expired\` |
+
+A watch costs **one verification**, however many times it checks the chain. Watching the same transaction again while it is active returns the existing watch and is not billed.
+
+## Events
+
+| Type | When |
+|---|---|
+| \`payment.detected\` | the transaction is on chain but not yet confirmed enough |
+| \`payment.confirmed\` | paid in full with the required confirmations (includes \`receipt\` and \`claim\` when requested) |
+| \`payment.overpaid\` | sent together with \`payment.confirmed\` when more than \`min_amount\` arrived |
+| \`payment.finalized\` | with \`until: "finalized"\`: the block is final |
+| \`payment.underpaid\` | confirmed, but less than \`min_amount\` |
+| \`payment.failed\` | the transaction failed, paid someone else (\`NO_TRANSFER\`), or was already claimed by another order (\`ALREADY_CLAIMED\`) |
+| \`payment.expired\` | not confirmed before \`expires_in\` |
+| \`ping\` | test deliveries |
+
+Every event has the same envelope; \`data.result\` is the [verification result](/docs/api#response-http-200).
+
+\`\`\`json
+{
+  "id": "evt_3f9c…", "type": "payment.confirmed", "created_at": "2026-12-15T10:00:00.000Z", "api_version": "2026-12-15",
+  "data": {
+    "watch_id": "wat_…", "chain": "base", "tx": "0x…", "to": "0x…", "token": "USDC", "min_amount": "19", "order_id": "1042",
+    "result": { "ok": true, "paid": "19", "confirmations": 4, "…": "…" },
+    "receipt": { "v": 1, "alg": "EdDSA", "kid": "poc-2026-12", "payload": { "…": "…" }, "sig": "…" },
+    "claim": { "status": "new", "claimed_at": "2026-12-15T10:00:00.000Z" }
+  }
+}
+\`\`\`
+
+Recent events are also available without webhooks: \`GET /v1/events?type=payment.confirmed\`.
+
+## Verify the signature
+
+Each delivery carries \`paidonchain-signature: t=<unix seconds>,kid=<key id>,v1=<base64url>\`, an Ed25519 signature over \`"paidonchain-webhook-v1\\n" + t + "\\n" + <raw body>\`, made with the same key that signs receipts. There is no shared secret to leak: verify with the public keys at [/.well-known/paidonchain-keys.json](/.well-known/paidonchain-keys.json).
+
+\`\`\`js
+import { verifyWebhook } from "paidonchain";   // paidonchain 0.4+; the snippet below works with any version
+const jwks = await (await fetch("https://paidonchain.alrudaini-omar.workers.dev/.well-known/paidonchain-keys.json")).json();
+
+app.post("/paidonchain/webhook", express.text({ type: "*/*" }), async (req, res) => {
+  const v = await verifyWebhook({ body: req.body, signature: req.get("paidonchain-signature"), keys: jwks });
+  if (!v.valid) return res.status(400).send(v.reason);
+  if (v.event.type === "payment.confirmed") await markPaidOnce(v.event.data.order_id, v.event.id);
+  res.sendStatus(200);
+});
+\`\`\`
+
+Without the library (Web Crypto, Node 20+, Workers, Deno, Bun):
+
+\`\`\`js
+async function verify(body, header, jwks) {
+  const p = Object.fromEntries(header.split(",").map(x => x.split("=")));
+  const jwk = jwks.keys.find(k => k.kid === p.kid);
+  if (!jwk || Math.abs(Date.now() / 1000 - Number(p.t)) > 300) return false;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
+  const sig = Uint8Array.from(atob(p.v1.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  return crypto.subtle.verify({ name: "Ed25519" }, key, sig, new TextEncoder().encode("paidonchain-webhook-v1\\n" + p.t + "\\n" + body));
+}
+\`\`\`
+
+Use the **raw** body: re-serialized JSON will not match. Treat \`event.id\` as an idempotency key, because retries and replays can deliver an event more than once.
+
+## Delivery, retries and limits
+
+- Your endpoint must answer **2xx within 10 seconds**. Redirects are not followed.
+- Failed deliveries are retried after 10 s, 1 min, 5 min, 30 min, 2 h and 6 h (7 attempts), then marked \`failed\`.
+- After **15 consecutive failed attempts** the endpoint is **disabled** and its queue skipped. Fix it, then \`POST /v1/webhooks/{id}/enable\` and replay what you missed with \`POST /v1/events/{event_id}/replay\`.
+- The watcher checks about every block at first (10 s on most chains, 24 s on Ethereum, 2 min on Bitcoin) and backs off to at most 10 minutes.
+- Free plan: 3 endpoints, 25 active watches, the latest 500 events and their delivery log.
+
+## Endpoints
+
+| Method & path | Purpose |
+|---|---|
+| \`POST /v1/webhooks\` | add an endpoint \`{ url, events? }\` |
+| \`GET /v1/webhooks\` | list endpoints with status and failure counters |
+| \`DELETE /v1/webhooks/{id}\` | remove an endpoint |
+| \`POST /v1/webhooks/{id}/test\` | send a \`ping\` event |
+| \`POST /v1/webhooks/{id}/enable\` | re-enable a disabled endpoint |
+| \`GET /v1/webhooks/{id}/deliveries\` | delivery log: attempts, status codes, errors, next retry |
+| \`GET /v1/events?limit=&type=\` | recent events |
+| \`POST /v1/events/{id}/replay\` | queue an event again (\`{ "endpoint_id" }\` optional) |
+| \`POST /v1/watches\` | watch a transaction |
+| \`GET /v1/watches?status=\` · \`GET /v1/watches/{id}\` | watches and their last result |
+| \`POST /v1/watches/{id}/cancel\` | stop watching |
+
+Errors: \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\` (400), \`LIMIT_REACHED\` (403), \`NOT_FOUND\` (404), \`WEBHOOKS_UNAVAILABLE\` (501/503), plus the [/v1/verify errors](/docs/api#errors-http-4xx-5xx) for watch fields. None are billed.
+` };

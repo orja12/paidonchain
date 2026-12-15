@@ -150,3 +150,19 @@ export function receiptSigningBytes(payload: ReceiptPayload): Uint8Array;
 export function publicJwkFrom(privateJwk: Ed25519PrivateJwk | string, kid: string): Ed25519PublicJwk & { kid: string; alg: "EdDSA"; use: "sig" };
 export function b64urlEncode(bytes: ArrayBuffer | Uint8Array): string;
 export function b64urlDecode(str: string): Uint8Array;
+
+// ---- webhooks ----
+export const WEBHOOK_DOMAIN: string;
+export function webhookSigningBytes(timestamp: number, body: string): Uint8Array;
+/** Sign a raw body; returns the `paidonchain-signature` header value: t=<unix>,kid=<kid>,v1=<base64url>. */
+export function signWebhook(options: { body: string; key: Ed25519PrivateJwk | string | CryptoKey; kid: string; timestamp?: number }): Promise<string>;
+export function parseSignatureHeader(header: string): { t: number; kid: string; sig: string } | null;
+export type WebhookFailureReason = "MALFORMED" | "NO_KEYS" | "UNKNOWN_KID" | "BAD_SIGNATURE" | "TIMESTAMP_OUT_OF_RANGE";
+export interface WebhookEvent<T = Record<string, unknown>> {
+  id: string; type: string; created_at: string; api_version: string; data: T;
+}
+/** Verify a delivery. Pass the RAW body string exactly as received. Never throws for bad input. */
+export function verifyWebhook<T = Record<string, unknown>>(options: {
+  body: string; signature: string | null | undefined; keys?: Jwks | Ed25519PublicJwk[]; publicKey?: Ed25519PublicJwk;
+  toleranceSeconds?: number; now?: Date | number;
+}): Promise<{ valid: true; event: WebhookEvent<T> } | { valid: false; reason: WebhookFailureReason }>;

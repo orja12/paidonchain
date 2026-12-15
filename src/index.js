@@ -5,6 +5,7 @@ export { PaidOnChainError, toUnits, fromUnits } from "./core.js";
 export { REGISTRY, NOT_SUPPORTED } from "./registry.js";
 export { TRANSFER_TOPIC } from "./adapters.js";
 export { tronAddressToHex, tronHexToAddress } from "./base58.js";
+export { signWebhook, verifyWebhook, parseSignatureHeader, webhookSigningBytes, WEBHOOK_DOMAIN } from "./webhooks.js";
 import { PaidOnChainError, toUnits, clampTimeout } from "./core.js";
 import { REGISTRY } from "./registry.js";
 import { isSolanaAddress, base58Decode } from "./base58.js";

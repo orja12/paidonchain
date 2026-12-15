@@ -1,10 +1,13 @@
 // PaidOnChain hosted API + docs site: request handling, billing constants and helpers.
 // The Worker entry point is worker/index.js. Billing runs on PaidOnChain itself.
-import { verifyPayment, paymentURI, PaidOnChainError, CHAINS, signReceipt, publicJwkFrom, listChains, NOT_SUPPORTED } from "../src/index.js";
+import { verifyPayment, paymentURI, PaidOnChainError, CHAINS, listChains, NOT_SUPPORTED } from "../src/index.js";
 import { route as siteRoute, notFound, PAGE_PATHS, DOC_PAGES } from "./site/index.js";
 import { openapi, postman, llmsTxt } from "./openapi.js";
 import { LIB_SOURCES } from "./lib-sources.js";
 import { ledgerFor } from "../cloud/ledger.js";
+import { limitsFor } from "../cloud/plans.js";
+import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt } from "./core.js";
+export { rpcFor, normTx } from "./core.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
 export const FREE_PER_MONTH = 100;
@@ -28,10 +31,6 @@ const err = (code, message, s, rid) => json({ ok: false, code, error: message, r
 const month = () => new Date().toISOString().slice(0, 7);
 const day = () => new Date().toISOString().slice(0, 10);
 
-async function sha256(s) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
 function newKey() {
   const b = crypto.getRandomValues(new Uint8Array(24));
   return "poc_" + [...b].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -70,59 +69,11 @@ async function readJson(req) {
   return { body: b };
 }
 
-// ---- receipt signing (optional; configured with secrets/vars) ----
-// RECEIPT_SIGNING_JWK  (secret) Ed25519 private JWK as JSON. Unset = signing disabled.
-// RECEIPT_KID          (var, optional) key id; defaults to the JWK's kid, else derived from the public key.
-// RECEIPT_PUBLIC_KEYS  (var, optional) JSON array of extra PUBLIC JWKs to keep publishing (e.g. retired keys).
-// RECEIPT_ISSUER       (var, optional) issuer label written into receipts; defaults to the request origin.
-const signerCache = new WeakMap();
-async function getSigner(env) {
-  if (!env || !env.RECEIPT_SIGNING_JWK) return null;
-  if (signerCache.has(env)) return signerCache.get(env);
-  const jwk = JSON.parse(env.RECEIPT_SIGNING_JWK);
-  const kid = env.RECEIPT_KID || jwk.kid || "poc-" + (await sha256(jwk.x)).slice(0, 12);
-  const s = { jwk, kid, publicJwk: publicJwkFrom(jwk, kid) };
-  signerCache.set(env, s);
-  return s;
-}
-async function publishedKeys(env) {
-  const keys = [];
-  const s = await getSigner(env).catch(() => null);
-  if (s) keys.push({ ...s.publicJwk, status: "active" });
-  if (env?.RECEIPT_PUBLIC_KEYS) {
-    try { for (const k of JSON.parse(env.RECEIPT_PUBLIC_KEYS)) if (k && k.kty === "OKP" && k.crv === "Ed25519" && k.x && k.kid && !k.d) keys.push({ kty: "OKP", crv: "Ed25519", x: k.x, kid: k.kid, alg: "EdDSA", use: "sig", status: k.status || "retired" }); }
-    catch { /* ignore malformed config */ }
-  }
-  return keys;
-}
-/** Optional private RPCs per chain: env RPC_BASE="https://a,https://b" (tried before the public defaults). */
-export function rpcFor(env, chain) {
-  const own = String(env?.["RPC_" + String(chain).toUpperCase().replace(/[^A-Z0-9]/g, "_")] || "").split(",").map(s => s.trim()).filter(u => /^https:\/\//.test(u));
-  return own.length ? [...own, ...CHAINS[chain].rpcs] : undefined;
-}
-// Canonical transaction key: hex ids are case-insensitive; Solana signatures (base58) are not.
-export const normTx = (chain, tx) => CHAINS[chain]?.family === "solana" ? String(tx).trim() : String(tx).trim().toLowerCase();
-
-async function buildReceipt(env, origin, { chain, tx, to, minAmount, orderId, r }) {
-  const s = await getSigner(env);
-  if (!s) return { receipt: null, receipt_error: "SIGNING_DISABLED" };
-  const payload = {
-    iss: String(env.RECEIPT_ISSUER || origin),
-    chain, tx: normTx(chain, tx),
-    to: CHAINS[chain]?.family === "evm" ? String(to).toLowerCase() : String(to), min_amount: String(minAmount), order_id: orderId, token: r.token ?? "USDC",
-    ok: !!r.ok, code: r.ok ? null : r.code, paid: r.paid ?? null,
-    confirmations: Number.isSafeInteger(r.confirmations) ? r.confirmations : null,
-    block_number: Number.isSafeInteger(r.blockNumber) ? r.blockNumber : null,
-    checked_at: new Date().toISOString(),
-  };
-  return { receipt: await signReceipt({ payload, key: s.jwk, kid: s.kid }) };
-}
-
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname;
     const rid = newRequestId();
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-max-age": "86400" } });
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-max-age": "86400" } });
 
     // ---- static/meta ----
     if (req.method === "GET" && path === "/" + INDEXNOW_KEY + ".txt") return new Response(INDEXNOW_KEY, { headers: { "content-type": "text/plain" } });
@@ -270,6 +221,60 @@ export default {
         return err("METHOD_NOT_ALLOWED", "Use GET /v1/claims or POST /v1/claims/release", 405, rid);
       }
 
+      // ---- webhooks, events and watches (cloud/, AGPL-3.0-only) ----
+      const hm = path.match(/^\/v1\/(webhooks|events|watches)(?:\/([a-z]{3}_[0-9a-f]{20}))?(?:\/(enable|test|deliveries|replay|cancel))?$/);
+      if (hm) {
+        const [, kind, id, action] = hm;
+        const ledger = ledgerFor(env, acct.id);
+        if (!ledger) return err("WEBHOOKS_UNAVAILABLE", "Webhooks and watches are not enabled on this deployment.", 501, rid);
+        const limits = limitsFor(acct);
+        const out = (o, okStatus = 200) => o && o.error ? err(o.error[0], o.error[1], o.error[0] === "NOT_FOUND" ? 404 : o.error[0] === "LIMIT_REACHED" ? 403 : 400, rid) : json({ ok: true, ...o, request_id: rid }, okStatus, rid);
+        try {
+          if (kind === "webhooks") {
+            if (!id && req.method === "GET") return out(await ledger.hooks("endpoints"));
+            if (!id && req.method === "POST") {
+              if (!(await getSigner(env).catch(() => null))) return err("WEBHOOKS_UNAVAILABLE", "Webhook signing needs a receipt signing key on this deployment.", 501, rid);
+              const { body: b, error } = await readJson(req);
+              if (error) return err(error[0], error[1], error[2], rid);
+              return out(await ledger.hooks("endpoints/add", { url: b.url, events: b.events, limit: limits.webhookEndpoints }), 201);
+            }
+            if (id && !action && req.method === "DELETE") return out(await ledger.hooks("endpoints/delete", { id }));
+            if (id && action === "enable" && req.method === "POST") return out(await ledger.hooks("endpoints/enable", { id }));
+            if (id && action === "test" && req.method === "POST") return out(await ledger.hooks("endpoints/test", { id }));
+            if (id && action === "deliveries" && req.method === "GET") return out(await ledger.hooks(`endpoints/deliveries?id=${id}&limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}`));
+          }
+          if (kind === "events") {
+            if (!id && req.method === "GET") return out(await ledger.hooks(`events?limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}` + (url.searchParams.get("type") ? `&type=${encodeURIComponent(url.searchParams.get("type"))}` : "")));
+            if (id && action === "replay" && req.method === "POST") {
+              const { body: b, error } = await readJson(req);
+              if (error) return err(error[0], error[1], error[2], rid);
+              return out(await ledger.hooks("events/replay", { id, endpoint_id: b.endpoint_id ?? null }));
+            }
+          }
+          if (kind === "watches") {
+            if (!id && req.method === "GET") return out(await ledger.hooks(`watches?limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}` + (url.searchParams.get("status") ? `&status=${encodeURIComponent(url.searchParams.get("status"))}` : "")));
+            if (id && !action && req.method === "GET") { const r = await ledger.hooks(`watches/get?id=${id}`); return r.watch ? out(r) : err("NOT_FOUND", "No such watch", 404, rid); }
+            if (id && action === "cancel" && req.method === "POST") return out(await ledger.hooks("watches/cancel", { id }));
+            if (!id && req.method === "POST") {
+              const { body: b, error } = await readJson(req);
+              if (error) return err(error[0], error[1], error[2], rid);
+              const spec = await watchSpec(b, url.origin);
+              if (spec.error) return err(spec.error[0], spec.error[1] + " (not billed)", 400, rid);
+              const spent = consume(acct);
+              if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402, rid);
+              let r;
+              try { r = await ledger.hooks("watches/add", { spec, limit: limits.activeWatches }); }
+              catch (e) { refund(acct, spent); await saveAccount(env, acct); throw e; }
+              if (r.error || r.existing) refund(acct, spent); else acct.total = (acct.total || 0) + 1;
+              await saveAccount(env, acct);
+              if (r.error) return out(r);
+              return json({ ok: true, watch: r.watch, existing: !!r.existing, billed: r.existing ? "none" : spent, usage: usage(acct), request_id: rid }, r.existing ? 200 : 201, rid);
+            }
+          }
+        } catch { return err("WEBHOOKS_UNAVAILABLE", "Webhook service unavailable; not billed. Retry.", 503, rid); }
+        return err("METHOD_NOT_ALLOWED", "Unsupported method for this route. See /docs/webhooks", 405, rid);
+      }
+
       if (req.method === "GET" && path === "/v1/payment-uri") {
         try { return json({ ok: true, uri: paymentURI({ chain: url.searchParams.get("chain") || "base", to: url.searchParams.get("to"), amount: url.searchParams.get("amount") || undefined, token: url.searchParams.get("token") || undefined, allowBridged: url.searchParams.get("allow_bridged") === "true" }), request_id: rid }, 200, rid); }
         catch (e) { return err(e.code || "BAD_REQUEST", e.message, 400, rid); }
@@ -286,6 +291,31 @@ export default {
     return err("NOT_FOUND", "Not found. See /docs", 404, rid);
   },
 };
+// Validate a watch request up front, so bad input is rejected before billing and before any RPC call.
+async function watchSpec(b, origin) {
+  const chain = b.chain ?? "base";
+  if (!CHAINS[chain]) return { error: ["BAD_CHAIN", `Unsupported chain "${chain}"`] };
+  if (typeof b.tx !== "string" || !b.tx.trim() || b.tx.length > 128) return { error: ["BAD_TX", "tx is required"] };
+  const minAmount = b.min_amount ?? b.minAmount;
+  if (minAmount == null || !/^\d+(\.\d+)?$/.test(String(minAmount))) return { error: ["BAD_AMOUNT", "min_amount must be a decimal string"] };
+  let orderId = null;
+  if (b.order_id != null) { orderId = typeof b.order_id === "number" && Number.isSafeInteger(b.order_id) ? String(b.order_id) : b.order_id; if (typeof orderId !== "string" || !ORDER_ID.test(orderId)) return { error: ["BAD_ORDER_ID", "order_id must be 1-128 printable ASCII characters"] }; }
+  if (b.claim != null && typeof b.claim !== "boolean") return { error: ["BAD_CLAIM", "claim must be true or false"] };
+  if (b.claim === true && orderId == null) return { error: ["BAD_CLAIM", "claim: true requires order_id"] };
+  if (b.until != null && !["confirmed", "finalized"].includes(b.until)) return { error: ["BAD_UNTIL", "until must be confirmed or finalized"] };
+  if (b.finality != null && !["latest", "safe", "finalized"].includes(b.finality)) return { error: ["BAD_FINALITY", "finality must be latest, safe or finalized"] };
+  if (b.expires_in != null && !(Number.isInteger(b.expires_in) && b.expires_in >= 60 && b.expires_in <= 86400)) return { error: ["BAD_EXPIRES", "expires_in must be 60-86400 seconds"] };
+  const minConf = b.min_confirmations;
+  if (minConf != null && !Number.isInteger(Number(minConf))) return { error: ["BAD_CONFIRMATIONS", "min_confirmations must be an integer"] };
+  try { paymentURI({ chain, to: b.to, token: b.token ?? undefined, allowBridged: b.allow_bridged === true }); }
+  catch (e) { if (e.code !== "UNSUPPORTED") return { error: [e.code || "BAD_REQUEST", e.message] }; }
+  if (b.decimals != null && !(Number.isInteger(b.decimals) && b.decimals >= 0 && b.decimals <= 36)) return { error: ["BAD_DECIMALS", "decimals must be an integer 0-36"] };
+  return { chain, tx: normTx(chain, b.tx), to: String(b.to), minAmount: String(minAmount), token: b.token ?? undefined, decimals: b.decimals ?? undefined,
+    allowBridged: b.allow_bridged === true, finality: b.finality ?? undefined, until: b.until ?? "confirmed", expiresIn: b.expires_in ?? undefined,
+    minConfirmations: minConf == null ? undefined : Math.min(Math.max(Number(minConf), CHAINS[chain].family === "solana" ? 0 : 1), 64),
+    orderId, claim: b.claim === true, issuer: String(origin) };
+}
+
 function consumeMonthRollover(a) { const m = month(); if (a.month !== m) { a.month = m; a.freeUsed = 0; } }
 function refund(a, spent) { if (spent === "free") a.freeUsed--; else if (spent === "credit") a.credits++; }
 const SECURITY_HEADERS = {

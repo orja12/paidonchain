@@ -62,6 +62,10 @@ const res = await checkVerifyReceipt(receipt, { keys: jwks, orderId: "1042", req
 
 Options: \`keys\` (JWKS object or array) or \`publicKey\` (one JWK), \`orderId\`, \`tx\`, \`chain\`, \`to\`, \`requireOk\`, \`maxAgeSeconds\`, \`now\`, \`clockSkewSeconds\` (default 300).
 
+## verifyWebhook({ body, signature, keys })
+
+Check a [webhook](/docs/webhooks) delivery. Pass the **raw** body string and the \`paidonchain-signature\` header. Returns \`{ valid: true, event }\` or \`{ valid: false, reason }\` (\`MALFORMED\`, \`NO_KEYS\`, \`UNKNOWN_KID\`, \`BAD_SIGNATURE\`, \`TIMESTAMP_OUT_OF_RANGE\`); never throws for bad input. Options: \`keys\` (JWKS or array) or \`publicKey\`, \`toleranceSeconds\` (default 300), \`now\`. \`signWebhook\` is the matching signer for self-hosted deployments. Available from paidonchain 0.4.
+
 ## paymentURI({ chain, to, amount, token })
 
 Wallet links: EIP-681 on EVM chains (token transfer, or \`value\` for \`token: "native"\`), Solana Pay on Solana, BIP-21 on Bitcoin. Tron has no widely supported standard, so it throws \`UNSUPPORTED\`: show the address and amount instead.

@@ -1,6 +1,7 @@
 // Core documentation pages. Facts here must match src/ and worker/ exactly (tests check key ones).
 const API = "https://paidonchain.alrudaini-omar.workers.dev";
 
+import { WEBHOOKS_DOC } from "./webhooks-doc.js";
 export const CORE_DOCS = [
 { path: "/docs/quickstart", title: "Quickstart", desc: "Verify a stablecoin payment on any major chain in one call, with the free MIT library or the hosted API.", body: `
 # Quickstart
@@ -162,6 +163,8 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 400 | \`BRIDGED_TOKEN\` | the token is a bridged/pegged representation; pass \`allow_bridged: true\` to accept it |
 | 401 | \`UNAUTHORIZED\` | missing or unknown API key |
 | 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
+| 400 | \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\` | [webhooks and watches](/docs/webhooks) input |
+| 403 | \`LIMIT_REACHED\` | plan limit for endpoints or active watches |
 | 404 | \`NOT_FOUND\` | unknown route |
 | 405 | \`METHOD_NOT_ALLOWED\` | wrong HTTP method for a claims route |
 | 409 | \`TX_USED\` | \`/v1/credits\`: this transaction was already redeemed |
@@ -169,6 +172,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 413 | \`BODY_TOO_LARGE\` | body over 16 KB |
 | 429 | \`RATE_LIMITED\` | more than 3 keys created from one network in a day |
 | 502 | \`RPC_HTTP\`, \`RPC_ERROR\`, \`RPC_TIMEOUT\`, \`RPC_BAD_RESPONSE\` | the upstream RPC failed; retry with backoff |
+| 501 / 503 | \`WEBHOOKS_UNAVAILABLE\` | webhooks need the Durable Object binding and a signing key; 503: retry |
 | 501 | \`CLAIMS_UNAVAILABLE\` | this deployment has no claims ledger (self-hosted without the Durable Object binding) |
 | 503 | \`CLAIMS_UNAVAILABLE\` | the claims ledger did not answer; retry |
 | 500 | \`INTERNAL\` | unexpected error; please report the \`request_id\` |
@@ -186,6 +190,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`GET /v1/claims?chain=…&tx=…\` | key | is this transaction claimed, and by which \`order_id\` |
 | \`GET /v1/claims?limit=50&before=…\` | key | your most recent claims, newest first (\`before\`: ISO time for paging) |
 | \`POST /v1/claims/release\` | key | \`{ "chain", "tx" }\`: remove a claim (refunds, tests) |
+| \`/v1/webhooks\`, \`/v1/events\`, \`/v1/watches\` | key | signed webhooks and the confirmation watcher: see [Webhooks & watches](/docs/webhooks) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
 
 ## Limits
@@ -308,4 +313,5 @@ If a private key leaks, remove its public key from the published list (receipts 
 - **Why the receipt includes failures:** an \`UNDERPAID\` receipt is as useful in a dispute as an \`ok\` one.
 - **Receipts don't block reuse on their own:** a receipt proves what was verified. To stop one transaction paying for two orders, send \`claim: true\` (hosted API, [double-claim protection](/docs/api#double-claim-protection)), which uses a strongly consistent Durable Object ledger, or keep a unique \`(chain, tx)\` constraint in your own database. Doing both is the most robust.
 ` },
+WEBHOOKS_DOC,
 ];

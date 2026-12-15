@@ -1,6 +1,8 @@
 // OpenAPI 3.1 description of the hosted API, generated from the live registry and constants so it
 // cannot drift from the code. Also derives a Postman (v2.1) collection and llms.txt.
 import { REGISTRY } from "../src/index.js";
+import { EVENT_TYPES } from "../cloud/hooks.js";
+const ID = p => ({ name: "id", in: "path", required: true, schema: { type: "string", pattern: `^${p}_[0-9a-f]{20}$` } });
 
 const CHAIN_KEYS = Object.keys(REGISTRY);
 const err = { $ref: "#/components/schemas/Error" };
@@ -20,7 +22,7 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
     externalDocs: { description: "API reference", url: origin + "/docs/api" },
     servers: [{ url: origin }],
     security: [{ apiKey: [] }],
-    tags: [{ name: "Verification" }, { name: "Claims" }, { name: "Account" }, { name: "Discovery" }],
+    tags: [{ name: "Verification" }, { name: "Claims" }, { name: "Webhooks" }, { name: "Account" }, { name: "Discovery" }],
     paths: {
       "/v1/verify": { post: {
         tags: ["Verification"], operationId: "verifyPayment", summary: "Verify that a transaction paid at least min_amount of a token to an address",
@@ -45,6 +47,26 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["chain", "tx"], properties: { chain: { $ref: "#/components/schemas/Chain" }, tx: { type: "string" } } } } } },
         responses: { 200: resp("Released (released: false if there was no claim)", { type: "object", properties: { ok: { const: true }, released: { type: "boolean" }, previous: { oneOf: [{ $ref: "#/components/schemas/Claim" }, { type: "null" }] }, request_id: { type: "string" } } }), ...errors(400, 401, 501, 503) },
       } },
+      "/v1/webhooks": {
+        get: { tags: ["Webhooks"], operationId: "listWebhooks", summary: "List webhook endpoints", responses: { 200: resp("Endpoints", { type: "object", properties: { ok: { const: true }, endpoints: { type: "array", items: { $ref: "#/components/schemas/WebhookEndpoint" } } } }), ...errors(401, 501) } },
+        post: { tags: ["Webhooks"], operationId: "createWebhook", summary: "Add a webhook endpoint (deliveries are Ed25519-signed)",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["url"], properties: { url: { type: "string", format: "uri" }, events: { type: "array", items: { type: "string", enum: ["*", ...EVENT_TYPES] } } } }, examples: { confirmed: { summary: "Confirmations and failures", value: { url: "https://example.com/paidonchain/webhook", events: ["payment.confirmed", "payment.failed"] } } } } } },
+          responses: { 201: resp("Created", { type: "object", properties: { ok: { const: true }, endpoint: { $ref: "#/components/schemas/WebhookEndpoint" } } }), ...errors(400, 401, 403, 501, 503) } },
+      },
+      "/v1/webhooks/{id}": { delete: { tags: ["Webhooks"], operationId: "deleteWebhook", summary: "Remove a webhook endpoint", parameters: [ID("whe")], responses: { 200: resp("Deleted", { type: "object", properties: { ok: { const: true }, deleted: { type: "boolean" } } }), ...errors(401, 404) } } },
+      "/v1/webhooks/{id}/test": { post: { tags: ["Webhooks"], operationId: "testWebhook", summary: "Send a ping event", parameters: [ID("whe")], responses: { 200: resp("Queued", { type: "object", properties: { ok: { const: true }, event: { $ref: "#/components/schemas/Event" } } }), ...errors(401, 404) } } },
+      "/v1/webhooks/{id}/enable": { post: { tags: ["Webhooks"], operationId: "enableWebhook", summary: "Re-enable an endpoint disabled after repeated failures", parameters: [ID("whe")], responses: { 200: resp("Enabled", { type: "object", properties: { ok: { const: true }, endpoint: { $ref: "#/components/schemas/WebhookEndpoint" } } }), ...errors(401, 404) } } },
+      "/v1/webhooks/{id}/deliveries": { get: { tags: ["Webhooks"], operationId: "webhookDeliveries", summary: "Delivery log: attempts, status codes, errors, next retry", parameters: [ID("whe"), { name: "limit", in: "query", schema: { type: "integer", maximum: 200 } }], responses: { 200: resp("Deliveries", { type: "object", properties: { ok: { const: true }, deliveries: { type: "array", items: { type: "object" } } } }), ...errors(401) } } },
+      "/v1/events": { get: { tags: ["Webhooks"], operationId: "listEvents", summary: "Recent events (also a polling alternative to webhooks)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", maximum: 200 } }, { name: "type", in: "query", schema: { type: "string", enum: EVENT_TYPES } }], responses: { 200: resp("Events", { type: "object", properties: { ok: { const: true }, events: { type: "array", items: { $ref: "#/components/schemas/Event" } } } }), ...errors(401, 501) } } },
+      "/v1/events/{id}/replay": { post: { tags: ["Webhooks"], operationId: "replayEvent", summary: "Queue an event for delivery again", parameters: [ID("evt")], requestBody: { content: { "application/json": { schema: { type: "object", properties: { endpoint_id: { type: "string" } } } } } }, responses: { 200: resp("Queued", { type: "object", properties: { ok: { const: true }, queued: { type: "integer" } } }), ...errors(401, 404) } } },
+      "/v1/watches": {
+        get: { tags: ["Webhooks"], operationId: "listWatches", summary: "List watches", parameters: [{ name: "status", in: "query", schema: { type: "string", enum: ["watching", "confirmed", "finalized", "underpaid", "failed", "expired", "cancelled"] } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 200 } }], responses: { 200: resp("Watches", { type: "object", properties: { ok: { const: true }, watches: { type: "array", items: { $ref: "#/components/schemas/Watch" } } } }), ...errors(401, 501) } },
+        post: { tags: ["Webhooks"], operationId: "createWatch", summary: "Watch a transaction until it confirms (one verification; events go to your webhooks)",
+          requestBody: { required: true, content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/VerifyRequest" }, { type: "object", properties: { until: { type: "string", enum: ["confirmed", "finalized"], default: "confirmed" }, expires_in: { type: "integer", minimum: 60, maximum: 86400, default: 3600 } } }] } } } },
+          responses: { 201: resp("Watching", { type: "object", properties: { ok: { const: true }, watch: { $ref: "#/components/schemas/Watch" }, existing: { type: "boolean" }, billed: { type: "string" } } }), 200: resp("Already watching (not billed)", { type: "object" }), ...errors(400, 401, 402, 403, 501, 503) } },
+      },
+      "/v1/watches/{id}": { get: { tags: ["Webhooks"], operationId: "getWatch", summary: "A watch and its last result", parameters: [ID("wat")], responses: { 200: resp("Watch", { type: "object", properties: { ok: { const: true }, watch: { $ref: "#/components/schemas/Watch" } } }), ...errors(401, 404) } } },
+      "/v1/watches/{id}/cancel": { post: { tags: ["Webhooks"], operationId: "cancelWatch", summary: "Stop watching", parameters: [ID("wat")], responses: { 200: resp("Cancelled", { type: "object", properties: { ok: { const: true }, watch: { $ref: "#/components/schemas/Watch" } } }), ...errors(401, 404) } } },
       "/v1/payment-uri": { get: {
         tags: ["Verification"], operationId: "paymentUri", summary: "Wallet payment link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin)",
         parameters: [
@@ -100,6 +122,9 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
         },
         Receipt: { type: "object", required: ["v", "alg", "kid", "payload", "sig"], properties: { v: { const: 1 }, alg: { const: "EdDSA" }, kid: { type: "string" }, payload: { type: "object" }, sig: { type: "string" } } },
         Claim: { type: "object", properties: { chain: { type: "string" }, tx: { type: "string" }, order_id: { type: "string" }, claimed_at: { type: "string", format: "date-time" }, result: { type: "object" }, receipt: { oneOf: [{ $ref: "#/components/schemas/Receipt" }, { type: "null" }] } } },
+        WebhookEndpoint: { type: "object", properties: { id: { type: "string" }, url: { type: "string" }, events: { type: "array", items: { type: "string" } }, status: { type: "string", enum: ["active", "disabled"] }, consecutive_failures: { type: "integer" }, last_success_at: { type: ["string", "null"] }, last_failure_at: { type: ["string", "null"] }, disabled_reason: { type: ["string", "null"] } } },
+        Event: { type: "object", required: ["id", "type", "created_at", "data"], properties: { id: { type: "string" }, type: { type: "string", enum: EVENT_TYPES }, created_at: { type: "string", format: "date-time" }, api_version: { type: "string" }, data: { type: "object" } } },
+        Watch: { type: "object", properties: { id: { type: "string" }, status: { type: "string" }, chain: { type: "string" }, tx: { type: "string" }, to: { type: "string" }, token: { type: ["string", "null"] }, min_amount: { type: "string" }, order_id: { type: ["string", "null"] }, claim: { type: "boolean" }, until: { type: "string" }, checks: { type: "integer" }, expires_at: { type: "string" }, next_check_at: { type: ["string", "null"] }, last_result: { type: ["object", "null"] } } },
         Error: { type: "object", required: ["ok", "code"], properties: { ok: { const: false }, code: { type: "string" }, error: { type: "string" }, request_id: { type: "string" }, order_id: { type: "string", description: "ALREADY_CLAIMED: the order that owns the transaction" }, receipt: { $ref: "#/components/schemas/Receipt" } } },
       },
     },
@@ -120,7 +145,7 @@ export function postman(spec) {
         request: {
           method: method.toUpperCase(),
           header: [...(op.security && op.security.length === 0 ? [] : [{ key: "authorization", value: "Bearer {{apiKey}}" }]), ...(body ? [{ key: "content-type", value: "application/json" }] : [])],
-          url: { raw: "{{baseUrl}}" + path, host: ["{{baseUrl}}"], path: path.split("/").filter(Boolean), ...(query.length ? { query } : {}) },
+          url: { raw: "{{baseUrl}}" + path.replace("{id}", ":id"), host: ["{{baseUrl}}"], path: path.replace("{id}", ":id").split("/").filter(Boolean), ...(path.includes("{id}") ? { variable: [{ key: "id", value: "", description: "resource id from a list call" }] } : {}), ...(query.length ? { query } : {}) },
           ...(body ? { body: { mode: "raw", raw: JSON.stringify(body, null, 2), options: { raw: { language: "json" } } } } : {}),
           description: op.summary,
         },

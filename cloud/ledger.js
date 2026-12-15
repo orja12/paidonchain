@@ -6,6 +6,8 @@
 // check-and-insert in claim() is atomic: two concurrent requests for the same tx cannot both win.
 // Runs on the Workers Free plan (SQLite storage backend, declared with new_sqlite_classes).
 
+import { Hooks } from "./hooks.js";
+
 const MAX_LIST = 100;
 
 export class Ledger {
@@ -23,7 +25,10 @@ export class Ledger {
       PRIMARY KEY (chain, tx)
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS claims_by_time ON claims (claimed_at DESC)");
+    this.hooks = new Hooks(ctx, env, this);   // watcher, events and webhooks for the same account
   }
+
+  async alarm() { return this.hooks.alarm(); }
 
   row(r) {
     return r ? { chain: r.chain, tx: r.tx, order_id: r.order_id, claimed_at: new Date(r.claimed_at).toISOString(), result: JSON.parse(r.result), receipt: r.receipt ? JSON.parse(r.receipt) : null } : null;
@@ -72,6 +77,18 @@ export class Ledger {
       case "/claim": out = this.claim(body); break;
       case "/release": out = { released: this.release(body.chain, body.tx) }; break;
       case "/list": out = { claims: this.list(q.get("limit"), q.get("before")), total: this.count() }; break;
+      case "/hooks/endpoints/add": out = this.hooks.addEndpoint(body); break;
+      case "/hooks/endpoints": out = { endpoints: this.hooks.listEndpoints() }; break;
+      case "/hooks/endpoints/delete": out = this.hooks.deleteEndpoint(body.id); break;
+      case "/hooks/endpoints/enable": out = this.hooks.enableEndpoint(body.id); break;
+      case "/hooks/endpoints/deliveries": out = { deliveries: this.hooks.deliveriesFor(q.get("id"), q.get("limit")) }; break;
+      case "/hooks/endpoints/test": out = this.hooks.listEndpoints().some(e => e.id === body.id) ? { event: await this.hooks.emit("ping", { message: "Test delivery from PaidOnChain" }, { onlyEndpoint: body.id }) } : { error: ["NOT_FOUND", "No such webhook endpoint"] }; break;
+      case "/hooks/events": out = { events: this.hooks.listEvents(q.get("limit"), q.get("type")) }; break;
+      case "/hooks/events/replay": out = await this.hooks.replay(body.id, body.endpoint_id ?? null); break;
+      case "/hooks/watches/add": out = await this.hooks.addWatch(body.spec, body.limit); break;
+      case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
+      case "/hooks/watches/get": out = { watch: this.hooks.getWatch(q.get("id")) }; break;
+      case "/hooks/watches/cancel": out = await this.hooks.cancelWatch(body.id); break;
       default: return new Response("not found", { status: 404 });
     }
     return Response.json(out);
@@ -92,6 +109,7 @@ export function ledgerFor(env, accountId) {
     get: (chain, tx) => call(`/get?chain=${encodeURIComponent(chain)}&tx=${encodeURIComponent(tx)}`).then(x => x.claim),
     claim: rec => call("/claim", rec),
     release: (chain, tx) => call("/release", { chain, tx }).then(x => x.released),
+    hooks: (path, body) => call("/hooks/" + path, body),
     list: (limit, before) => call(`/list?limit=${encodeURIComponent(limit ?? 50)}` + (before != null ? `&before=${encodeURIComponent(before)}` : "")),
   };
 }

@@ -53,13 +53,13 @@ export function receiptSigningBytes(payload) {
   return new TextEncoder().encode(RECEIPT_DOMAIN + canonicalize(payload));
 }
 
-async function importPrivate(key) {
+export async function importPrivate(key) {
   if (key && typeof key === "object" && key.type === "private") return key; // CryptoKey
   const jwk = typeof key === "string" ? JSON.parse(key) : key;
   if (!jwk || jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || !jwk.d || !jwk.x) throw new Error("signing key must be an Ed25519 private JWK (kty OKP, crv Ed25519, d, x)");
   return subtle().importKey("jwk", { kty: "OKP", crv: "Ed25519", d: jwk.d, x: jwk.x }, ED, false, ["sign"]);
 }
-async function importPublic(jwk) {
+export async function importPublic(jwk) {
   if (!jwk || jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || typeof jwk.x !== "string") throw new Error("public key must be an Ed25519 JWK (kty OKP, crv Ed25519, x)");
   return subtle().importKey("jwk", { kty: "OKP", crv: "Ed25519", x: jwk.x }, ED, false, ["verify"]);
 }
