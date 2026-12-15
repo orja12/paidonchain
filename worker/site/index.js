@@ -43,7 +43,7 @@ function docPage(path, title, desc, body) {
   return layout({ title, desc, path, body: docsShell({ path, html, toc, prev, next }) });
 }
 
-const ORIGIN_LD = "https://paidonchain.alrudaini-omar.workers.dev";
+const ORIGIN_LD = "https://paidonchain.dev";
 const strip = h => String(h).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
 const HOME_LD = {
   "@context": "https://schema.org", "@type": "SoftwareApplication", name: "PaidOnChain", url: ORIGIN_LD + "/",

@@ -12,6 +12,7 @@ import { buildLibSources, toLF } from "../scripts/build-lib.mjs";
 import { CHAINS } from "../src/index.js";
 import { ASSETS } from "../worker/site/assets.js";
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 const env = { KV: { get: async () => null, put: async () => {} } };
 const get = async (p, accept = "text/html") => { const r = await W.fetch(new Request("https://site.test" + p, { headers: { accept } }), env); return { s: r.status, t: await r.text(), h: r.headers }; };
@@ -23,7 +24,7 @@ test("every page renders with one h1, title, description, canonical and OG tags"
     assert.equal(s, 200, p);
     assert.equal((t.match(/<h1[\s>]/g) || []).length, 1, p + " h1 count");
     assert.match(t, /<title>[^<]{5,}<\/title>/, p); assert.match(t, /<meta name="description" content="[^"]{20,}">/, p);
-    assert.ok(t.includes(`<link rel="canonical" href="https://paidonchain.alrudaini-omar.workers.dev${p}">`), p + " canonical");
+    assert.ok(t.includes(`<link rel="canonical" href="https://paidonchain.dev${p}">`), p + " canonical");
     assert.match(t, /property="og:title"/, p);
     assert.match(h.get("content-type"), /text\/html/); assert.ok(h.get("content-security-policy"), p);
     const visible = t.replace(/<script[\s\S]*?<\/script>/g, "");
@@ -180,4 +181,29 @@ test("contact: the Business quote link is complete and prefilled", async () => {
   assert.equal(u.searchParams.get("title"), "Business quote request");
   assert.match(u.searchParams.get("body"), /Account reference \(from the console, never your API key\)/);
   assert.match(u.searchParams.get("body"), /What you need beyond Pro/);
+});
+
+test("domain cutover: pages, docs and repo files point at paidonchain.dev, never the old workers.dev host", async () => {
+  const env = { KV: { get: async () => null, put: async () => {} } };
+  for (const p of [...PAGE_PATHS, "/console", "/checkout/builder", "/status", "/openapi.json", "/llms.txt", "/postman.json"]) {
+    const t = await (await W.fetch(new Request("https://paidonchain.dev" + p), env)).text();
+    assert.ok(!t.includes("paidonchain.alrudaini-omar.workers.dev"), p + " still names the old host");
+  }
+  const home = await (await W.fetch(new Request("https://paidonchain.dev/"), env)).text();
+  assert.ok(home.includes('<link rel="canonical" href="https://paidonchain.dev/">'));
+  for (const f of ["README.md", "package.json", "site/src/widget.js"]) assert.ok(!readFileSync(join(ROOT, f), "utf8").includes("alrudaini-omar.workers.dev"), f);
+  assert.equal(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).homepage, "https://paidonchain.dev");
+});
+
+test("support email: private channel on contact, privacy, terms, docs and the console", async () => {
+  const env = { KV: { get: async () => null, put: async () => {} } };
+  for (const p of ["/contact", "/legal/privacy", "/legal/terms", "/docs/plans-billing", "/docs/security"]) {
+    const t = await (await W.fetch(new Request("https://paidonchain.dev" + p), env)).text();
+    assert.match(t, /href="mailto:support@paidonchain\.dev\?subject=[^"]+"/, p + " has a mailto link");
+    for (const m of t.matchAll(/href="mailto:([^"]+)"/g)) { const u = new URL("mailto:" + m[1].replace(/&amp;/g, "&")); assert.equal(u.pathname, "support@paidonchain.dev", p); assert.ok(u.searchParams.get("subject"), p + " subject"); }
+  }
+  const contact = await (await W.fetch(new Request("https://paidonchain.dev/contact"), env)).text();
+  for (const s of ["Business quote request", "Billing question", "Data request", "Security report"]) assert.ok(contact.includes("subject=" + encodeURIComponent(s)), s);
+  assert.ok(!/no phone or email support/i.test(contact));
+  assert.ok(readFileSync(join(ROOT, "site/src/console.js"), "utf8").includes('"support@paidonchain.dev"'));
 });

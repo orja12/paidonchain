@@ -7,7 +7,7 @@ A hosted, **non-custodial** payment page for one order, invoice or subscription 
 ## Create a checkout
 
 \`\`\`bash
-curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/checkouts \\
+curl -X POST https://paidonchain.dev/v1/checkouts \\
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
   -d '{
     "title": "Pro plan, 1 month",
@@ -26,7 +26,7 @@ curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/checkouts \\
 The response contains \`checkout.url\` (\`/pay/chk_…\`). Send it to the buyer, or embed a button:
 
 \`\`\`html
-<script src="https://paidonchain.alrudaini-omar.workers.dev/widget.js" data-checkout="chk_…" async></script>
+<script src="https://paidonchain.dev/widget.js" data-checkout="chk_…" async></script>
 \`\`\`
 
 The button opens the payment page in a new window: no iframe, cookies or tracking, and it works under strict Content Security Policies.

@@ -1,5 +1,5 @@
 // Core documentation pages. Facts here must match src/ and worker/ exactly (tests check key ones).
-const API = "https://paidonchain.alrudaini-omar.workers.dev";
+const API = "https://paidonchain.dev";
 
 import { WEBHOOKS_DOC } from "./webhooks-doc.js";
 import { CHECKOUT_DOC } from "./checkout-doc.js";
@@ -119,7 +119,7 @@ When \`ok\` is \`false\`, \`code\` and \`reason\` explain why:
 | \`PENDING\` | fewer confirmations than requested | retry later |
 | \`NOT_FINAL\` | block not yet \`safe\`/\`finalized\` (only with \`finality\`) | retry later |
 | \`FAILED_TX\` | the transaction reverted | not a payment |
-| \`NO_TRANSFER\` | no transfer of canonical USDC to \`to\` in this tx | not a payment to you (fake tokens land here) |
+| \`NO_TRANSFER\` | no transfer of the requested token (from its issuer's contract) to \`to\` in this tx | not a payment to you (fake tokens land here) |
 | \`UNDERPAID\` | transfers to \`to\` sum to less than \`min_amount\`; \`paid\` shows the amount | ask for the difference or refund manually |
 
 ### With order_id: signed receipt
@@ -145,7 +145,7 @@ Receipts are issued for failed checks too (\`ok: false\` with a \`code\`), so yo
 A buyer can paste the same transaction into two orders. Pass \`"claim": true\` with an \`order_id\` and the API keeps an atomic ledger per API key: a paid \`(chain, tx)\` belongs to exactly one \`order_id\`.
 
 \`\`\`bash
-curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/verify \\
+curl -X POST https://paidonchain.dev/v1/verify \\
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
   -d '{"chain":"base","tx":"0x…","to":"0xYou","min_amount":"19","order_id":"1042","claim":true}'
 \`\`\`

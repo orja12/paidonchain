@@ -1,5 +1,5 @@
 // Embeddable "Pay with stablecoins" button for a PaidOnChain hosted checkout.
-// <script src="https://paidonchain.alrudaini-omar.workers.dev/widget.js" data-checkout="chk_…" async></script>
+// <script src="https://paidonchain.dev/widget.js" data-checkout="chk_…" async></script>
 // Opens the hosted, non-custodial payment page in a new window; no iframe, no cookies, no tracking.
 (function () {
   var s = document.currentScript;

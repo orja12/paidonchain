@@ -2,12 +2,14 @@
 // Everything here must stay factual: no invented users, logos, metrics or testimonials.
 import { VERSION } from "../../lib-sources.js";
 import { esc } from "../md.js";
-import { GITHUB, NPM } from "../layout.js";
+import { GITHUB, NPM, SUPPORT_EMAIL } from "../layout.js";
 import { POSTER, PIPELINE, ILLUSTRATIONS as IL } from "./art.js";
 import { ASSETS } from "../assets.js";
 import { highlight } from "../md.js";
 
 const ISSUES = GITHUB + "/issues";
+// private channel: a mailto link with the subject filled in (never ask for the API key)
+const mail = subject => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject).replace(/\(/g, "%28").replace(/\)/g, "%29")}`;
 
 const codeBox = (label, lang, src) => `<div class="code"><div class="code-bar"><span>${label}</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>${highlight(src, lang)}</code></pre></div>`;
 
@@ -82,7 +84,7 @@ ${POSTER}
 <div class="wrap"><div class="copy">
 <span class="eyebrow"><span class="pill live">v${VERSION.split(".").slice(0, 2).join(".")} · MIT</span> USDC · USDT · EURC on 24 EVM chains, Solana, Tron &amp; Bitcoin</span>
 <h1 id="hero-h">Verify on-chain payments <span class="grad">without a heavy gateway.</span></h1>
-<p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in canonical USDC, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
+<p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in USDC, USDT, EURC or the native coin, straight from the issuer's own contract, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
 <div class="ctas"><a class="btn primary" href="/playground">Try the verifier <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="/docs">Read the docs</a><a class="btn ghost" href="/docs/self-hosting">Self-host</a></div>
 <div class="install"><span><b>$</b> npm install paidonchain</span></div>
 </div></div>
@@ -115,7 +117,7 @@ ${FEATURES.map(([k, t, d], i) => `<article class="fcard reveal"><div class="art"
 <div class="two">
 <div class="card reveal"><h3>Checked for you</h3><ul class="check">
 <li>The transaction exists on the chain you named and did not revert</li>
-<li>Only the canonical USDC contract counts, so fake "USDC" tokens are ignored</li>
+<li>Only the issuer's own token contract counts, so fake "USDC" or "USDT" tokens are ignored</li>
 <li>Transfers to your address in the tx are summed against your minimum</li>
 <li>Confirmation depth, and optionally L2 <code>safe</code>/<code>finalized</code> status</li>
 <li>RPC timeouts, failover and malformed responses are errors, never "paid"</li>
@@ -166,7 +168,7 @@ PaidOnChain verifies that an on-chain transaction paid your address at least a g
 - [API reference](/docs/api): \`/v1/verify\`, \`order_id\`, error codes, limits, versioning
 - [Signed receipts](/docs/receipts): format, key discovery, verification, rotation
 - [Library](/docs/library): \`verifyPayment\`, \`checkVerifyReceipt\`, TypeScript types
-- [Chains & tokens](/docs/chains): canonical USDC contracts, RPCs, finality
+- [Chains & tokens](/docs/chains): issuer token contracts, RPCs, finality
 
 ## Operate
 
@@ -311,6 +313,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 ## Unreleased
 
 **Plans open, account deletion, legal updates**
+- The site and hosted API now live at **paidonchain.dev**; private support, billing, Business quotes and security reports at [support@paidonchain.dev](mailto:support@paidonchain.dev?subject=PaidOnChain%20support)
 - Paid plans are open: buy Pro from the [console](/console#billing); [Pricing](/pricing) shows whether buying is open on the deployment you're using
 - Console Billing tab: shows "Current plan: Pro" with the renewal date and a "Pay renewal now (+30 days)" link; a cancelled plan can be resumed, adding 30 days to the current end date
 - Fixed: after a renewal paid during the grace period, the next renewal link now follows the plan's due date instead of the payment date
@@ -449,7 +452,7 @@ ${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${a}<
 export const PRIVACY = `
 # Privacy policy
 
-Last updated: 15 December 2026. PaidOnChain is run by an individual open-source maintainer. This describes what the PaidOnChain website and hosted API (at \`paidonchain.alrudaini-omar.workers.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
+Last updated: 15 December 2026. PaidOnChain is run by an individual open-source maintainer. This describes what the PaidOnChain website and hosted API (at \`paidonchain.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
 
 ## What we store
 
@@ -486,7 +489,7 @@ Transactions, addresses and amounts are public on the blockchain by design. We c
 ## Your rights
 
 - **Delete everything:** in the [console](/console#keys) (*Key* tab, *Delete account*) or with \`DELETE /v1/account\`. This removes all data listed above for the account and the key itself.
-- **Questions or what we hold:** open a [GitHub issue](${ISSUES}) with your **account reference** (shown in the console). Never post your API key.
+- **Questions or what we hold:** email [${SUPPORT_EMAIL}](${mail("Data request")}) with your **account reference** (shown in the console), or open a [GitHub issue](${ISSUES}) if you don't mind it being public. Never send your API key.
 - If you're in the EU/EEA, you also have the right to complain to your data protection authority.
 
 ## Changes
@@ -513,7 +516,7 @@ The free allowance, limits and features of the hosted API may change, be suspend
 
 ## Paid plans
 
-- **Prices** are on [Pricing](/pricing): Pro is $29 per 30-day period; Business is priced by quote, and the quote's terms apply alongside these.
+- **Prices** are on [Pricing](/pricing): Pro is $29 per 30-day period; Business is priced by quote (ask at [${SUPPORT_EMAIL}](${mail("Business quote request")})), and the quote's terms apply alongside these.
 - **Paying:** you pay by sending USDC or USDT to the address shown on the plan's checkout page. The plan starts when the payment is confirmed on chain. We never debit you automatically and never hold payment details.
 - **Renewal:** a renewal link is created 3 days before the period ends. Paying it continues the plan from the end of the current period. If it is not paid, the plan stays active for a 3-day grace period, after which the account returns to the Free plan. No data is deleted when that happens.
 - **Cancelling:** you can stop renewals at any time in the console or with \`POST /v1/billing/cancel\`; the plan stays active until the end of the period you paid for.
@@ -553,7 +556,7 @@ We may update these terms. Material changes will be announced on the [changelog]
 
 ## Contact
 
-[Contact](/contact).
+Email [${SUPPORT_EMAIL}](${mail("Terms question")}), or see [Contact](/contact) for the other channels.
 `;
 
 export const LICENSE_PAGE = `
@@ -585,14 +588,21 @@ const QUOTE_URL = `${GITHUB}/issues/new?title=${enc("Business quote request")}&b
 export const CONTACT = `
 # Contact
 
-PaidOnChain is maintained in public on GitHub.
+For anything private, email **[${SUPPORT_EMAIL}](${mail("PaidOnChain support")})**. For everything else, PaidOnChain is maintained in public on GitHub.
 
-- **Business quotes:** [request a quote](${QUOTE_URL}) with your account reference (shown in the [console](/console)) and expected volume. We reply with a checkout link for the quoted price.
-- **Plan and billing questions:** [open an issue](${ISSUES}) with your account reference. Never post your API key.
+Put your **account reference** (shown in the [console](/console)) in every message about your account. Never send your API key, by email or anywhere else.
+
+## Private, by email
+
+- **Business quotes:** [email us](${mail("Business quote request")}) your account reference, expected verifications per month, chains and tokens. We reply with a checkout link for the quoted price. You can also [request a quote on GitHub](${QUOTE_URL}) if you prefer it public.
+- **Billing and plan questions:** [${SUPPORT_EMAIL}](${mail("Billing question")})
+- **Account and data questions:** [${SUPPORT_EMAIL}](${mail("Data request")}). You can delete everything yourself in the [console](/console#keys) or with \`DELETE /v1/account\`.
+- **Security vulnerabilities:** email [${SUPPORT_EMAIL}](${mail("Security report")}) or open a private [GitHub security advisory](${GITHUB}/security/advisories/new). Please don't post exploit details in public issues.
+
+## Public, on GitHub
+
 - **Bugs, questions, feature requests:** [open an issue](${ISSUES})
-- **Security vulnerabilities:** report privately via a [GitHub security advisory](${GITHUB}/security/advisories/new). Please don't post exploit details in public issues.
-- **Your data:** delete everything yourself in the [console](/console#keys) or with \`DELETE /v1/account\`. For questions about what we hold, open an issue with your account reference.
 - **Source code:** [github.com/orja12/paidonchain](${GITHUB}) · **npm:** [paidonchain](${NPM})
 
-There is no phone or email support. Responses are best effort.
+There is no phone support. Responses are best effort, by one maintainer.
 `;

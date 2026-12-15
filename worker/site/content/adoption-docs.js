@@ -17,7 +17,7 @@ This suits AI agents and scripts: an agent can get an API key with one \`POST /v
 
 \`\`\`js
 // paywall.js: HTTP 402 pay-per-request with the PaidOnChain hosted API (Node 18+, Workers, Deno, Bun)
-const API = "https://paidonchain.alrudaini-omar.workers.dev";
+const API = "https://paidonchain.dev";
 
 export function paywall({ apiKey, price, to, chain = "base", token = "USDC" }) {
   const challenge = (extra = {}) => new Response(JSON.stringify({
@@ -117,7 +117,7 @@ Sell access to a private Telegram group or a Discord role for stablecoins. The b
 
 \`\`\`js
 // shared by both bots
-const API = "https://paidonchain.alrudaini-omar.workers.dev";
+const API = "https://paidonchain.dev";
 export async function membershipCheckout({ userId, title, price, payTo }) {
   const r = await fetch(API + "/v1/checkouts", {
     method: "POST",
@@ -203,7 +203,7 @@ Any store that can show a payment link and receive a webhook can accept stableco
 
 \`\`\`js
 // create the payment page for an order
-const r = await fetch("https://paidonchain.alrudaini-omar.workers.dev/v1/checkouts", {
+const r = await fetch("https://paidonchain.dev/v1/checkouts", {
   method: "POST",
   headers: { authorization: "Bearer " + process.env.POC_KEY, "content-type": "application/json" },
   body: JSON.stringify({
@@ -254,7 +254,7 @@ Buy Pro from the [console](/console#billing) or with \`POST /v1/billing/upgrade\
 ## Upgrade to Pro
 
 \`\`\`bash
-curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/billing/upgrade \\
+curl -X POST https://paidonchain.dev/v1/billing/upgrade \\
   -H "authorization: Bearer poc_…" -H "content-type: application/json" -d '{"plan":"pro"}'
 \`\`\`
 
@@ -272,7 +272,7 @@ You can also upgrade from the [console](/console).
 
 ## Business
 
-Business is priced by quote. Send us your expected volume and requirements, including your **account reference** (shown in the console under *Overview*, or as \`account_ref\` in \`GET /v1/account\`). We send a checkout link for your quote; paying it activates Business for the agreed period, with renewal links like Pro.
+Business is priced by quote. Email [support@paidonchain.dev](mailto:support@paidonchain.dev?subject=Business%20quote%20request) (or see [Contact](/contact)) with your expected volume and requirements, including your **account reference** (shown in the console under *Overview*, or as \`account_ref\` in \`GET /v1/account\`). We send a checkout link for your quote; paying it activates Business for the agreed period, with renewal links like Pro.
 
 ## Endpoints
 

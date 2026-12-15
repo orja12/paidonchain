@@ -163,11 +163,13 @@ async function watches() {
       rows, "No watches yet. POST /v1/watches, or let hosted checkouts create them."));
 }
 
-// prefilled public quote request: carries only the account reference, never the key
+// Business quotes: private email first, public GitHub issue as an alternative; both carry only the account reference, never the key
+const SUPPORT_EMAIL = "support@paidonchain.dev";
+const quoteBody = ref => `Account reference (from the console, never your API key): ${ref || ""}\n\nExpected verifications per month: \n\nChains and tokens: \n\nWhat you need beyond Pro: \n`;
+function quoteMail(ref) { return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Business quote request")}&body=${encodeURIComponent(quoteBody(ref))}`; }
 const QUOTE_BASE = "https://github.com/orja12/paidonchain/issues/new";
 function quoteURL(ref) {
-  const body = `Account reference (from the console, never your API key): ${ref || ""}\n\nExpected verifications per month: \n\nChains and tokens: \n\nWhat you need beyond Pro: \n`;
-  return `${QUOTE_BASE}?title=${encodeURIComponent("Business quote request")}&body=${encodeURIComponent(body)}`;
+  return `${QUOTE_BASE}?title=${encodeURIComponent("Business quote request")}&body=${encodeURIComponent(quoteBody(ref))}`;
 }
 async function billing() {
   const [r, acct] = await Promise.all([api("/v1/billing"), api("/v1/account").catch(() => ({}))]);
@@ -205,7 +207,7 @@ async function billing() {
   if (r.testnet) kids.push(h("p", { class: "c-note" }, "Test mode: plans are paid with Base Sepolia test USDC."));
   kids.push(h("h3", {}, "Plans"), table([["Plan", p => p.name], ["Price", p => p.price_monthly != null ? (p.price_monthly === 0 ? "$0" : `$${p.price_monthly} / month`) : `from $${p.price_from} / month`],
     ["Verifications / month", p => p.limits.verifications_per_month == null ? "no cap" : p.limits.verifications_per_month.toLocaleString()], ["Webhooks", p => String(p.limits.webhook_endpoints)], ["Open checkouts", p => p.limits.active_checkouts.toLocaleString()]], r.plans, ""));
-  kids.push(h("p", { class: "fine" }, `Business (from $${biz.price_from} / month) is priced by quote: `, h("a", { href: quoteURL(acct.account_ref), target: "_blank", rel: "noopener" }, "request a quote"), " (a prefilled GitHub issue with your account reference; never post your API key)."));
+  kids.push(h("p", { class: "fine" }, `Business (from $${biz.price_from} / month) is priced by quote: email `, h("a", { href: quoteMail(acct.account_ref) }, SUPPORT_EMAIL), " (your account reference is filled in; never send your API key), or ", h("a", { href: quoteURL(acct.account_ref), target: "_blank", rel: "noopener" }, "request one publicly on GitHub"), "."));
   if (b.history.length) kids.push(h("h3", {}, "History"), table([["When", x => fmt(x.at)], ["Event", x => x.event], ["Plan", x => x.plan], ["Until", x => fmt(x.until)], ["Transaction", x => x.tx ? h("code", { title: x.tx }, short(x.tx, 6)) : ""]], [...b.history].reverse(), ""));
   return h("div", {}, ...kids);
 }

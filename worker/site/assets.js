@@ -14,7 +14,7 @@ export const ASSETS = {
  "receipt": "/assets/receipt.00553afa49.js",
  "builder": "/assets/builder.c53a3ea191.js",
  "widget": "/assets/widget.a592b0ba14.js",
- "console": "/assets/console.3eba5f223c.js",
+ "console": "/assets/console.27750e9311.js",
  "icon": "/assets/icon.578210d3e6.svg",
  "og": "/assets/og.jpg"
 };

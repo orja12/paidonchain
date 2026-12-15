@@ -4,7 +4,7 @@
 
 **Verify on-chain stablecoin payments in one call, on any major chain, without a heavy gateway.** Zero runtime dependencies, MIT, non-custodial: buyers pay your address directly, and PaidOnChain only *reads* the chain. Optional Ed25519-signed receipts give you a verifiable record per order.
 
-Docs, API reference and a browser playground: **https://paidonchain.alrudaini-omar.workers.dev**
+Docs, API reference and a browser playground: **https://paidonchain.dev**
 
 ```bash
 npm install paidonchain
@@ -30,20 +30,20 @@ await verifyPayment({ chain: "bitcoin", tx: "…", to: "bc1q…", minAmount: "0.
 - Confirmation depth (per-chain default: 3 on Base/Arbitrum, 12 on Ethereum, 19 on Tron, 2 on Bitcoin), optional `safe` / `finalized` status (Solana commitment, Tron solidified blocks).
 - RPC timeouts, failover across endpoints and strict response parsing. RPC problems throw typed `RPC_*` errors and are never reported as "paid" or "unpaid".
 
-Supported: **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), **Solana**, **Tron** and **Bitcoin**, plus Ethereum/Base/Arbitrum Sepolia. Tokens: USDC, USDT, EURC, DAI and native coins where the issuer deploys them; every address is listed with its source in the [chain directory](https://paidonchain.alrudaini-omar.workers.dev/chains). Any other token works with its address and `decimals`. Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and browsers.
+Supported: **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), **Solana**, **Tron** and **Bitcoin**, plus Ethereum/Base/Arbitrum Sepolia. Tokens: USDC, USDT, EURC, DAI and native coins where the issuer deploys them; every address is listed with its source in the [chain directory](https://paidonchain.dev/chains). Any other token works with its address and `decimals`. Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and browsers.
 
 ## Hosted API
 
-Don't want to manage RPCs? Get 100 free verifications per month, then 0.001 USDC per check, prepaid in USDC, or a flat plan: **Pro $29 / month** (50,000 verifications included) or **Business from $149 / month** by quote, paid with a non-custodial stablecoin checkout and never auto-debited ([plans](https://paidonchain.alrudaini-omar.workers.dev/docs/plans-billing)). Invalid requests and RPC failures are never billed. Best effort, no SLA.
+Don't want to manage RPCs? Get 100 free verifications per month, then 0.001 USDC per check, prepaid in USDC, or a flat plan: **Pro $29 / month** (50,000 verifications included) or **Business from $149 / month** by quote, paid with a non-custodial stablecoin checkout and never auto-debited ([plans](https://paidonchain.dev/docs/plans-billing)). Invalid requests and RPC failures are never billed. Best effort, no SLA.
 
 ```bash
-curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/keys
-curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/verify \
+curl -X POST https://paidonchain.dev/v1/keys
+curl -X POST https://paidonchain.dev/v1/verify \
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \
   -d '{"chain":"base","tx":"0x…","to":"0xYourAddress","min_amount":"19","order_id":"1042","claim":true}'
 ```
 
-`claim: true` (beta) makes a transaction usable by one order only: reuse by another `order_id` returns HTTP 409 `ALREADY_CLAIMED` with the original order and receipt, unbilled. Machine-readable API: [`/openapi.json`](https://paidonchain.alrudaini-omar.workers.dev/openapi.json) · [`/postman.json`](https://paidonchain.alrudaini-omar.workers.dev/postman.json) · [`/llms.txt`](https://paidonchain.alrudaini-omar.workers.dev/llms.txt) · [status](https://paidonchain.alrudaini-omar.workers.dev/status).
+`claim: true` (beta) makes a transaction usable by one order only: reuse by another `order_id` returns HTTP 409 `ALREADY_CLAIMED` with the original order and receipt, unbilled. Machine-readable API: [`/openapi.json`](https://paidonchain.dev/openapi.json) · [`/postman.json`](https://paidonchain.dev/postman.json) · [`/llms.txt`](https://paidonchain.dev/llms.txt) · [status](https://paidonchain.dev/status).
 
 ## Signed receipts (optional)
 
@@ -63,9 +63,9 @@ const v = await verifyWebhook({ body: rawBody, signature: req.headers["paidoncha
 // { valid: true, event } or { valid: false, reason: "MALFORMED" | "NO_KEYS" | "UNKNOWN_KID" | "BAD_SIGNATURE" | "TIMESTAMP_OUT_OF_RANGE" }
 ```
 
-Pass the **raw** body string exactly as received. See [Webhooks](https://paidonchain.alrudaini-omar.workers.dev/docs/webhooks).
+Pass the **raw** body string exactly as received. See [Webhooks](https://paidonchain.dev/docs/webhooks).
 
-A receipt is evidence of what was verified. It is **not** a lock: your app must still refuse a transaction it has already accepted (unique `(chain, tx)` in your database). See [Signed receipts](https://paidonchain.alrudaini-omar.workers.dev/docs/receipts) and [Idempotent fulfillment](https://paidonchain.alrudaini-omar.workers.dev/docs/idempotent-order-fulfillment).
+A receipt is evidence of what was verified. It is **not** a lock: your app must still refuse a transaction it has already accepted (unique `(chain, tx)` in your database). See [Signed receipts](https://paidonchain.dev/docs/receipts) and [Idempotent fulfillment](https://paidonchain.dev/docs/idempotent-order-fulfillment).
 
 Signed receipts were proposed by Giovanny Amador (Nirium) in [#1](https://github.com/orja12/paidonchain/issues/1).
 
@@ -78,11 +78,11 @@ node scripts/generate-receipt-key.mjs my-key-1 > receipt-key.jwk.json
 npx wrangler secret put RECEIPT_SIGNING_JWK < receipt-key.jwk.json && rm receipt-key.jwk.json
 ```
 
-Full guide: [Self-hosting](https://paidonchain.alrudaini-omar.workers.dev/docs/self-hosting).
+Full guide: [Self-hosting](https://paidonchain.dev/docs/self-hosting).
 
 ## Docs and recipes
 
-[Quickstart](https://paidonchain.alrudaini-omar.workers.dev/docs/quickstart) · [API reference](https://paidonchain.alrudaini-omar.workers.dev/docs/api) · [Library](https://paidonchain.alrudaini-omar.workers.dev/docs/library) · [Chains & tokens](https://paidonchain.alrudaini-omar.workers.dev/docs/chains) · [Security & limits](https://paidonchain.alrudaini-omar.workers.dev/docs/security) · [Playground](https://paidonchain.alrudaini-omar.workers.dev/playground)
+[Quickstart](https://paidonchain.dev/docs/quickstart) · [API reference](https://paidonchain.dev/docs/api) · [Library](https://paidonchain.dev/docs/library) · [Chains & tokens](https://paidonchain.dev/docs/chains) · [Security & limits](https://paidonchain.dev/docs/security) · [Playground](https://paidonchain.dev/playground)
 
 Recipes: checkout link + polling, Node/TypeScript, Python (FastAPI), Next.js, Cloudflare Workers paywall, Telegram bot, detecting incoming payments. Also: [starter templates](https://github.com/paidonchain/examples) and a [GitHub Action](https://github.com/paidonchain/verify-payment-action).
 
@@ -104,8 +104,8 @@ The library (`src/`, everything published to npm) and most of this repository ar
 - Your app decides which order a payment belongs to. Use `claim: true` on the hosted API, or a unique `(chain, tx)` in your database, so a transaction can't pay twice.
 - Results are only as truthful as the RPC. Use your own provider and `finality: "finalized"` for high-value orders.
 - Hosted usage, credits and claims are kept in per-account Durable Objects and are strongly consistent. Webhooks, checkout and the console are beta.
-- You can delete your hosted account and all its data at any time (`DELETE /v1/account` or the [console](https://paidonchain.alrudaini-omar.workers.dev/console)).
+- You can delete your hosted account and all its data at any time (`DELETE /v1/account` or the [console](https://paidonchain.dev/console)).
 - No custody, refunds, chargebacks, KYC or tax handling. Those are yours.
 - Maintained by an independent open-source maintainer. Not financial, legal or tax advice.
 
-Security reports: please use a [GitHub security advisory](https://github.com/orja12/paidonchain/security/advisories/new). Questions: [issues](https://github.com/orja12/paidonchain/issues).
+Security reports: email support@paidonchain.dev or use a [GitHub security advisory](https://github.com/orja12/paidonchain/security/advisories/new). Billing, Business quotes and private questions: support@paidonchain.dev. Public questions: [issues](https://github.com/orja12/paidonchain/issues).

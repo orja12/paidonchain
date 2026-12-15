@@ -1,5 +1,5 @@
 // Library, chains, self-hosting, security, and new recipes.
-const API = "https://paidonchain.alrudaini-omar.workers.dev";
+const API = "https://paidonchain.dev";
 const GH = "https://github.com/orja12/paidonchain";
 
 export const MORE_DOCS = [
@@ -119,7 +119,7 @@ Base and Arbitrum are rollups. Blocks appear in about 1-2 seconds (Base) or fast
 
 ## Adding a chain
 
-The library supports any EVM chain through \`rpc\` + \`token\` + \`decimals\`. The hosted API accepts only the chains in the table above. Requests for new chains are welcome in [issues](${GH}/issues); a chain is added only with its canonical USDC contract verified from Circle's official documentation.
+The library supports any EVM chain through \`rpc\` + \`token\` + \`decimals\`. The hosted API accepts only the chains in the table above. Requests for new chains are welcome in [issues](${GH}/issues); a chain is added only with its issuer token contracts verified from Circle's official documentation.
 ` },
 
 { path: "/docs/self-hosting", title: "Self-hosting", desc: "Run your own PaidOnChain Worker on Cloudflare: Wrangler setup, KV, environment variables, optional receipt signing key, RPCs and custom domains.", body: `
@@ -185,13 +185,13 @@ The Worker also serves this documentation site. If you only want the API, you ca
 { path: "/docs/security", title: "Security, threat model & limits", desc: "What PaidOnChain guarantees and what it doesn't: fake tokens, decimals, reorgs, double claims, RPC trust, key rotation, custody, refunds and taxes.", body: `
 # Security, threat model & limits
 
-PaidOnChain gives a narrow guarantee: **given an RPC that tells the truth, it tells you whether a specific transaction moved at least N canonical USDC to your address and how deeply it is confirmed.** Everything else is your application's job. This page lists the threats and who handles each.
+PaidOnChain gives a narrow guarantee: **given an RPC that tells the truth, it tells you whether a specific transaction moved at least N of the requested token, from its issuer's own contract, to your address and how deeply it is confirmed.** Everything else is your application's job. This page lists the threats and who handles each.
 
 ## What PaidOnChain handles
 
 | Threat | Mitigation |
 |---|---|
-| Fake "USDC" token contracts | only \`Transfer\` events emitted by the canonical USDC contract count |
+| Fake "USDC" or "USDT" token contracts | only \`Transfer\` events emitted by the issuer's own contract count |
 | ERC-721 / non-standard events with the same signature | events must have exactly 3 topics (ERC-20 shape) and a valid amount |
 | Reverted transactions | \`status\` must be \`0x1\` |
 | Wrong recipient, or transfers to others in the same tx | only transfers to \`to\` are summed |
@@ -233,7 +233,7 @@ The hosted API stores API-key hashes, monthly counters, a daily hashed-IP counte
 
 ## Reporting a vulnerability
 
-Please open a [GitHub security advisory](${GH}/security/advisories/new) or an issue without exploit details, and we'll follow up there.
+Email [support@paidonchain.dev](mailto:support@paidonchain.dev?subject=Security%20report) or open a private [GitHub security advisory](${GH}/security/advisories/new). Please don't put exploit details in public issues.
 ` },
 
 { path: "/docs/idempotent-order-fulfillment", title: "Idempotent order fulfillment", desc: "The exact pattern to mark an order paid exactly once: verify, then claim the tx with a unique constraint in the same database transaction, and store the receipt.", body: `

@@ -7,7 +7,7 @@ Instead of polling \`/v1/verify\` yourself, hand PaidOnChain a transaction to **
 ## 1. Register an endpoint
 
 \`\`\`bash
-curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/webhooks \\
+curl -X POST https://paidonchain.dev/v1/webhooks \\
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
   -d '{"url":"https://example.com/paidonchain/webhook","events":["payment.confirmed","payment.failed"]}'
 \`\`\`
@@ -19,7 +19,7 @@ curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/webhooks \\
 When the buyer submits a transaction hash, create a watch with the same fields as \`/v1/verify\`:
 
 \`\`\`bash
-curl -X POST https://paidonchain.alrudaini-omar.workers.dev/v1/watches \\
+curl -X POST https://paidonchain.dev/v1/watches \\
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
   -d '{"chain":"base","tx":"0x…","to":"0xYou","min_amount":"19","order_id":"1042","claim":true,"until":"confirmed"}'
 \`\`\`
@@ -69,7 +69,7 @@ Each delivery carries \`paidonchain-signature: t=<unix seconds>,kid=<key id>,v1=
 
 \`\`\`js
 import { verifyWebhook } from "paidonchain";   // paidonchain 0.4+; the snippet below works with any version
-const jwks = await (await fetch("https://paidonchain.alrudaini-omar.workers.dev/.well-known/paidonchain-keys.json")).json();
+const jwks = await (await fetch("https://paidonchain.dev/.well-known/paidonchain-keys.json")).json();
 
 app.post("/paidonchain/webhook", express.text({ type: "*/*" }), async (req, res) => {
   const v = await verifyWebhook({ body: req.body, signature: req.get("paidonchain-signature"), keys: jwks });

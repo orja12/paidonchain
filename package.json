@@ -46,7 +46,7 @@
     "type": "git",
     "url": "git+https://github.com/orja12/paidonchain.git"
   },
-  "homepage": "https://paidonchain.alrudaini-omar.workers.dev",
+  "homepage": "https://paidonchain.dev",
   "license": "MIT",
   "engines": {
     "node": ">=18"

@@ -2,7 +2,7 @@
 import { REGISTRY, NOT_SUPPORTED } from "../../../src/registry.js";
 import { esc } from "../md.js";
 
-const API = "https://paidonchain.alrudaini-omar.workers.dev";
+const API = "https://paidonchain.dev";
 const FAMILY = { evm: "EVM", solana: "Solana", tron: "Tron", bitcoin: "Bitcoin" };
 export const CHAIN_KEYS = Object.keys(REGISTRY);
 const mainnets = () => Object.entries(REGISTRY).filter(([, c]) => !c.testnet);

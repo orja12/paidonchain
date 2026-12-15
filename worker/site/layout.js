@@ -5,8 +5,9 @@ import { esc } from "./md.js";
 import { ASSETS } from "./assets.js";
 import { logo } from "./content/art.js";
 
-export const ORIGIN = "https://paidonchain.alrudaini-omar.workers.dev";
+export const ORIGIN = "https://paidonchain.dev";
 export const GITHUB = "https://github.com/orja12/paidonchain";
+export const SUPPORT_EMAIL = "support@paidonchain.dev";
 export const NPM = "https://www.npmjs.com/package/paidonchain";
 
 export const DOCS_NAV = [

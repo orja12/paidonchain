@@ -32,12 +32,12 @@ test("HTTP 402 paywall recipe: challenge, pending, paid with receipt, reuse refu
   // route the recipe's calls to the real Worker; route RPC calls to a mocked chain
   globalThis.fetch = async (u, o = {}) => {
     const url = String(u);
-    if (url.startsWith("https://paidonchain.alrudaini-omar.workers.dev")) return W.fetch(new Request(url, { ...o, headers: { ...(o.headers || {}), "cf-connecting-ip": "3.3.3.3" } }), env);
+    if (url.startsWith("https://paidonchain.dev")) return W.fetch(new Request(url, { ...o, headers: { ...(o.headers || {}), "cf-connecting-ip": "3.3.3.3" } }), env);
     const b = JSON.parse(o.body);
     const rc = { transactionHash: TX, status: "0x1", blockNumber: "0x64", logs: [{ address: CHAINS.base.usdc, topics: [TRANSFER_TOPIC, pad("0x" + "11".repeat(20)), pad(TO)], data: "0x" + (10000).toString(16).padStart(64, "0") }] };
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: b.method === "eth_blockNumber" ? "0x" + head.toString(16) : rc }));
   };
-  const apiKey = (await (await fetch("https://paidonchain.alrudaini-omar.workers.dev/v1/keys", { method: "POST" })).json()).api_key;
+  const apiKey = (await (await fetch("https://paidonchain.dev/v1/keys", { method: "POST" })).json()).api_key;
   const pay = paywall({ apiKey, price: "0.01", to: TO });
 
   const none = await pay(new Request("https://api.example.com/answer"));
