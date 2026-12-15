@@ -9,6 +9,7 @@ import { THIRD_PARTY } from "./content/third-party.js";
 import { playground } from "./content/playground.js";
 import { statusPage } from "./content/status.js";
 import { builderPage } from "./content/pay.js";
+import { consolePage } from "./content/console.js";
 import { chainsDoc, chainsDirectory, chainLanding, CHAIN_KEYS } from "./content/chains.js";
 import { comparePage, compareIndex, COMPARE_PATHS, USE_CASES, USE_CASE_PATHS } from "./content/compare.js";
 import { ASSETS } from "./assets.js";
@@ -30,7 +31,7 @@ const PROSE = { "/roadmap": ["Roadmap", "What's next for PaidOnChain: planned wo
   "/contact": ["Contact", "How to reach the PaidOnChain maintainers: GitHub issues and security advisories.", CONTACT] };
 
 const CHAIN_PATHS = ["/chains", ...CHAIN_KEYS.map(k => "/chains/" + k)];
-export const PAGE_PATHS = ["/", "/playground", "/docs", ...DOC_PAGES.map(d => d.path), "/pricing", "/faq", "/status", "/checkout/builder", ...CHAIN_PATHS, ...COMPARE_PATHS, ...USE_CASE_PATHS, ...Object.keys(PROSE)];
+export const PAGE_PATHS = ["/", "/playground", "/docs", ...DOC_PAGES.map(d => d.path), "/pricing", "/faq", "/status", "/checkout/builder", "/console", ...CHAIN_PATHS, ...COMPARE_PATHS, ...USE_CASE_PATHS, ...Object.keys(PROSE)];
 const prose = (path, { title, desc, body }) => layout({ title, desc, path, body: `<div class="page prose"><article>${md(body)}</article></div>` });
 
 function docPage(path, title, desc, body) {
@@ -62,6 +63,7 @@ export function route(path, ctx) {
   if (d) return { status: 200, html: docPage(path, d.title, d.desc, d.body) };
   if (path === "/pricing") return { status: 200, html: layout({ title: "Pricing", desc: "Free MIT self-hosting; hosted API with 100 free verifications per month and prepaid USDC credits.", path, body: pricing(ctx) }) };
   if (path === "/faq") return { status: 200, html: layout({ title: "FAQ", desc: "Common questions about PaidOnChain: custody, tokens, double claims, receipts, confirmations.", path, body: faqPage(), jsonld: faqLd() }) };
+  if (path === "/console") return { status: 200, html: layout({ title: "Console", desc: "Manage PaidOnChain usage, keys, checkouts, claims, webhooks, events and watches in your browser.", path, body: consolePage(), noindex: true }) };
   if (path === "/checkout/builder") return { status: 200, html: layout({ title: "Checkout builder", desc: "Create a hosted, non-custodial stablecoin checkout: payment link, QR code and embeddable button, with signed webhooks and receipts.", path, body: builderPage() }) };
   if (path === "/status") return { status: 200, html: layout({ title: "Status", desc: "Live status of the PaidOnChain API, receipt signing, claims ledger and every public RPC, checked from your browser.", path, body: statusPage() + `<script type="module" src="${ASSETS.status}"></script>` }) };
   if (path === "/chains") return { status: 200, html: layout({ title: "Chain & token directory", desc: "Every network and stablecoin PaidOnChain verifies: EVM chains, Solana, Tron and Bitcoin, with contract addresses and live RPC health.", path, body: chainsDirectory() + `<script type="module" src="${ASSETS.chains}"></script>` }) };

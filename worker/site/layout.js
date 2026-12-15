@@ -25,7 +25,7 @@ function header(path) {
   return `<a class="skip" href="#content">Skip to content</a>
 <header class="top"><div class="in">
 <a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-h")}<span>PaidOnChain</span></a>
-<nav class="main" id="mainnav" aria-label="Main">${link("/docs", "Docs")}${link("/docs/api", "API")}${link("/chains", "Chains")}${link("/playground", "Playground")}${link("/pricing", "Pricing")}${link("/changelog", "Changelog")}</nav>
+<nav class="main" id="mainnav" aria-label="Main">${link("/docs", "Docs")}${link("/docs/api", "API")}${link("/chains", "Chains")}${link("/playground", "Playground")}${link("/pricing", "Pricing")}${link("/console", "Console")}</nav>
 <span class="spacer"></span>
 <a class="icon-btn" href="${GITHUB}" aria-label="PaidOnChain on GitHub" rel="noopener">${GH}</a>
 <button class="icon-btn" id="theme" type="button" aria-label="Toggle theme"></button>

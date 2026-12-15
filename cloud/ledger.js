@@ -7,6 +7,7 @@
 // Runs on the Workers Free plan (SQLite storage backend, declared with new_sqlite_classes).
 
 import { Hooks } from "./hooks.js";
+import { Usage } from "./usage.js";
 
 const MAX_LIST = 100;
 
@@ -26,6 +27,7 @@ export class Ledger {
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS claims_by_time ON claims (claimed_at DESC)");
     this.hooks = new Hooks(ctx, env, this);   // watcher, events and webhooks for the same account
+    this.usage = new Usage(ctx);              // verification allowance, credits and plan
   }
 
   async alarm() { return this.hooks.alarm(); }
@@ -89,6 +91,12 @@ export class Ledger {
       case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
       case "/hooks/watches/get": out = { watch: this.hooks.getWatch(q.get("id")) }; break;
       case "/hooks/watches/cancel": out = await this.hooks.cancelWatch(body.id); break;
+      case "/usage/sync": out = { usage: this.usage.sync(body.snapshot) }; break;
+      case "/usage/consume": out = this.usage.consume(body.snapshot); break;
+      case "/usage/refund": out = this.usage.refund(body.spent); break;
+      case "/usage/credit": this.usage.sync(body.snapshot); out = this.usage.addCredits(body.n); break;
+      case "/usage/daily": out = { days: this.usage.daily(q.get("days")) }; break;
+      case "/usage/get": out = { usage: this.usage.out() }; break;
       case "/checkouts/create": out = await this.hooks.checkouts.create(body.spec, { origin: body.origin, limit: body.limit, handle: body.handle }); break;
       case "/checkouts": out = { checkouts: this.hooks.checkouts.list(q.get("limit"), q.get("status")) }; break;
       case "/checkouts/get": out = { checkout: this.hooks.checkouts.get(q.get("id"), { pub: q.get("public") === "1" }) }; break;
@@ -116,6 +124,7 @@ export function ledgerFor(env, accountId) {
     claim: rec => call("/claim", rec),
     release: (chain, tx) => call("/release", { chain, tx }).then(x => x.released),
     hooks: (path, body) => call("/hooks/" + path, body),
+    usage: (path, body) => call("/usage/" + path, body),
     checkouts: (path, body) => call("/checkouts" + (!path ? "" : path.startsWith("?") ? path : "/" + path), body),
     list: (limit, before) => call(`/list?limit=${encodeURIComponent(limit ?? 50)}` + (before != null ? `&before=${encodeURIComponent(before)}` : "")),
   };

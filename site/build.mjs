@@ -28,7 +28,7 @@ const css = await build({ entryPoints: [join(here, "src/site.css")], bundle: tru
 emit("css", "site", "css", Buffer.from(css.outputFiles[0].text));
 
 // Classic scripts and ES modules
-for (const [key, file, fmt] of [["theme", "theme.js", "iife"], ["app", "app.js", "iife"], ["home", "home.js", "esm"], ["playground", "playground.js", "esm"], ["hero", "hero.js", "esm"], ["chains", "chains.js", "esm"], ["calculator", "calculator.js", "esm"], ["status", "status.js", "esm"], ["pay", "pay.js", "esm"], ["receipt", "receipt.js", "esm"], ["builder", "builder.js", "esm"], ["widget", "widget.js", "iife"]]) {
+for (const [key, file, fmt] of [["theme", "theme.js", "iife"], ["app", "app.js", "iife"], ["home", "home.js", "esm"], ["playground", "playground.js", "esm"], ["hero", "hero.js", "esm"], ["chains", "chains.js", "esm"], ["calculator", "calculator.js", "esm"], ["status", "status.js", "esm"], ["pay", "pay.js", "esm"], ["receipt", "receipt.js", "esm"], ["builder", "builder.js", "esm"], ["widget", "widget.js", "iife"], ["console", "console.js", "esm"]]) {
   const r = await build({ entryPoints: [join(here, "src", file)], bundle: true, minify: true, format: fmt, target: "es2020", write: false, external: ["/lib/*"], legalComments: "eof" });
   emit(key, file.replace(/\.js$/, ""), "js", Buffer.from(r.outputFiles[0].text));
 }

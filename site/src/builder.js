@@ -2,7 +2,7 @@
 // link, QR or embed code.
 import qrcode from "qrcode-generator";
 const $ = id => document.getElementById(id);
-const KEY = "poc-builder-key";
+const KEY = "poc-api-key";   // shared with the console, this tab only
 try { $("b-key").value = sessionStorage.getItem(KEY) || ""; } catch {}
 function qrSvg(text) {
   const q = qrcode(0, "M"); q.addData(text); q.make();

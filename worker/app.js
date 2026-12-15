@@ -58,6 +58,27 @@ export function consume(acct) {
   if (acct.credits > 0) { acct.credits--; return "credit"; }
   return null;
 }
+// ---- billing: usage and credits live in the account's Durable Object when it is bound (atomic, and
+// clear of the KV Free-plan write limit); self-hosted deploys without it fall back to the KV record.
+export const aidOf = a => a.aid ?? a.id;   // stable account id; survives key rotation
+const snap = a => ({ month: a.month, freeUsed: a.freeUsed, credits: a.credits, total: a.total, plan: a.plan });
+async function bill(env, acct) {
+  const l = ledgerFor(env, aidOf(acct));
+  if (!l) { const s = consume(acct); if (s) { acct.total = (acct.total || 0) + 1; await saveAccount(env, acct); } return s; }
+  const r = await l.usage("consume", { snapshot: snap(acct) }); acct.usageNow = r.usage; return r.spent;
+}
+async function unbill(env, acct, spent) {
+  if (!spent) return;
+  const l = ledgerFor(env, aidOf(acct));
+  if (!l) { refund(acct, spent); acct.total = Math.max((acct.total || 0) - 1, 0); await saveAccount(env, acct); return; }
+  const r = await l.usage("refund", { spent }); acct.usageNow = r.usage;
+}
+async function usageOf(env, acct) {
+  const l = ledgerFor(env, aidOf(acct));
+  if (!l) { consumeMonthRollover(acct); return usage(acct); }
+  if (acct.usageNow) return acct.usageNow;
+  return (await l.usage("sync", { snapshot: snap(acct) })).usage;
+}
 const usage = a => ({ month: a.month, free_used: a.freeUsed, free_limit: FREE_PER_MONTH, credits: a.credits, total_verifications: a.total || 0 });
 
 /** Parse a JSON object body with a size cap. Returns { body } or { error: [code, message, status] }. */
@@ -144,16 +165,14 @@ export default {
         if (action === "submit" && req.method === "POST") {
           const { body: b, error } = await readJson(req);
           if (error) return err(error[0], error[1], error[2], rid);
-          const raw = await env.KV.get(P + "acct:" + acctId);
-          if (!raw) return err("NOT_FOUND", "No such checkout", 404, rid);
-          const acct = { id: acctId, ...JSON.parse(raw) };
-          const spent = consume(acct);
+          const acct = { id: acctId, aid: acctId };   // the merchant's usage lives in their Durable Object
+          let spent;
+          try { spent = await bill(env, acct); } catch { return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
           if (!spent) return err("CHECKOUT_UNAVAILABLE", "This merchant cannot accept payments right now. Please contact them.", 402, rid);
           let r;
-          try { r = await ledger.checkouts("submit", { id: cid, option: b.option, tx: b.tx, watchLimit: limitsFor(acct).activeWatches }); }
-          catch { refund(acct, spent); await saveAccount(env, acct); return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
-          if (r.error || !r.billable) refund(acct, spent); else acct.total = (acct.total || 0) + 1;
-          await saveAccount(env, acct);
+          try { r = await ledger.checkouts("submit", { id: cid, option: b.option, tx: b.tx, watchLimit: limitsFor({ plan: acct.usageNow?.plan }).activeWatches }); }
+          catch { await unbill(env, acct, spent); return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
+          if (r.error || !r.billable) await unbill(env, acct, spent);
           if (r.error) return err(r.error[0], r.error[1], { NOT_FOUND: 404, EXPIRED: 410, PENDING: 409, ALREADY_CLAIMED: 409, TOO_MANY_ATTEMPTS: 429, LIMIT_REACHED: 429 }[r.error[0]] || 400, rid);
           return json({ ok: true, checkout: r.checkout, request_id: rid }, 200, rid);
         }
@@ -165,7 +184,29 @@ export default {
       const acct = await getAccount(env, req);
       if (!acct) return err("UNAUTHORIZED", "Missing or invalid API key. Create one with POST /v1/keys.", 401, rid);
 
-      if (req.method === "GET" && path === "/v1/usage") { consumeMonthRollover(acct); return json({ ok: true, ...usage(acct), request_id: rid }, 200, rid); }
+      if (req.method === "POST" && path === "/v1/keys/rotate") {
+        // Replace this key with a new one for the same account; the old key is removed. Data, usage,
+        // checkouts and webhooks stay with the account (aid), not the key.
+        const key = newKey(), id = await sha256(key);
+        const { id: oldId, usageNow, ...rest } = acct;
+        await env.KV.put(P + "acct:" + id, JSON.stringify({ ...rest, aid: aidOf(acct), rotated_at: Date.now() }));
+        await env.KV.delete(P + "acct:" + oldId);
+        return json({ ok: true, api_key: key, note: "Store this key now; it cannot be shown again. The previous key stops working within about a minute.", request_id: rid }, 200, rid);
+      }
+      if (req.method === "GET" && path === "/v1/account") {
+        let u;
+        try { u = await usageOf(env, acct); } catch { return err("BILLING_UNAVAILABLE", "Account data is temporarily unavailable. Retry.", 503, rid); }
+        const plan = limitsFor({ plan: u.plan || acct.plan });
+        let daily = [];
+        const l = ledgerFor(env, aidOf(acct));
+        if (l) try { daily = (await l.usage("daily?days=" + encodeURIComponent(url.searchParams.get("days") || 30))).days; } catch { /* chart optional */ }
+        return json({ ok: true, plan: { id: u.plan || "free", name: plan.name, limits: { verifications_per_month: plan.verificationsPerMonth, webhook_endpoints: plan.webhookEndpoints, active_watches: plan.activeWatches, active_checkouts: plan.activeCheckouts, event_retention: plan.eventRetention } },
+          usage: u, daily, created_at: acct.created ? new Date(acct.created).toISOString() : null, features: { claims: !!l, webhooks: !!l && !!(await getSigner(env).catch(() => null)), checkout: !!l }, request_id: rid }, 200, rid);
+      }
+      if (req.method === "GET" && path === "/v1/usage") {
+        try { return json({ ok: true, ...(await usageOf(env, acct)), request_id: rid }, 200, rid); }
+        catch { return err("BILLING_UNAVAILABLE", "Usage is temporarily unavailable. Retry.", 503, rid); }
+      }
 
       if (req.method === "POST" && path === "/v1/verify") {
         const { body: b, error } = await readJson(req);
@@ -185,15 +226,17 @@ export default {
           if (orderId == null) return err("BAD_CLAIM", "claim: true requires order_id (not billed)", 400, rid);
           if (!CHAINS[chain0]) return err("BAD_CHAIN", `Unsupported chain "${chain0}" (not billed)`, 400, rid);
           if (typeof b.tx !== "string" || !b.tx.trim()) return err("BAD_TX", "tx is required (not billed)", 400, rid);
-          ledger = ledgerFor(env, acct.id);
+          ledger = ledgerFor(env, aidOf(acct));
           if (!ledger) return err("CLAIMS_UNAVAILABLE", "Double-claim protection is not enabled on this deployment (not billed).", 501, rid);
           txKey = normTx(chain0, b.tx);
           let ex;
           try { ex = await ledger.get(chain0, txKey); } catch { return err("CLAIMS_UNAVAILABLE", "Claims ledger unavailable; not billed. Retry.", 503, rid); }
           if (ex && ex.order_id !== orderId) return json({ ok: false, code: "ALREADY_CLAIMED", error: `This transaction was already claimed by order_id "${ex.order_id}" (not billed).`, order_id: ex.order_id, claimed_at: ex.claimed_at, receipt: ex.receipt, billed: "none", request_id: rid }, 409, rid);
-          if (ex) return json({ ...ex.result, billed: "none", usage: usage(acct), request_id: rid, order_id: orderId, receipt: ex.receipt, claim: { status: "existing", claimed_at: ex.claimed_at } }, 200, rid);
+          if (ex) return json({ ...ex.result, billed: "none", usage: await usageOf(env, acct), request_id: rid, order_id: orderId, receipt: ex.receipt, claim: { status: "existing", claimed_at: ex.claimed_at } }, 200, rid);
         }
-        const spent = consume(acct);
+        if (!CHAINS[b.chain ?? "base"]) return err("BAD_CHAIN", `Unsupported chain "${b.chain}". Supported: ${Object.keys(CHAINS).join(", ")} (not billed)`, 400, rid);
+        let spent;
+        try { spent = await bill(env, acct); } catch { return err("BILLING_UNAVAILABLE", "Billing is temporarily unavailable; not billed. Retry.", 503, rid); }
         if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402, rid);
         const chain = b.chain ?? "base", minAmount = b.min_amount ?? b.minAmount;
         try {
@@ -208,18 +251,17 @@ export default {
           if (wantClaim && r.ok) {
             let c;
             try { c = await ledger.claim({ chain, tx: txKey, order_id: orderId, result: r, receipt: out.receipt ?? null }); }
-            catch { refund(acct, spent); await saveAccount(env, acct); return err("CLAIMS_UNAVAILABLE", "Claims ledger unavailable; not billed. Retry.", 503, rid); }
+            catch { await unbill(env, acct, spent); return err("CLAIMS_UNAVAILABLE", "Claims ledger unavailable; not billed. Retry.", 503, rid); }
             if (c.status === "conflict") {   // lost a race with a concurrent request for another order
-              refund(acct, spent); await saveAccount(env, acct);
+              await unbill(env, acct, spent);
               return json({ ok: false, code: "ALREADY_CLAIMED", error: `This transaction was already claimed by order_id "${c.claim.order_id}" (not billed).`, order_id: c.claim.order_id, claimed_at: c.claim.claimed_at, receipt: c.claim.receipt, billed: "none", request_id: rid }, 409, rid);
             }
             out.claim = { status: c.status, claimed_at: c.claim.claimed_at };
           }
-          acct.total = (acct.total || 0) + 1; await saveAccount(env, acct);
-          out.usage = usage(acct);
+          out.usage = await usageOf(env, acct);
           return json(out, 200, rid);
         } catch (e) {
-          refund(acct, spent); await saveAccount(env, acct);   // inputs/RPC errors are not billed
+          await unbill(env, acct, spent);   // inputs/RPC errors are not billed
           if (e instanceof PaidOnChainError && e.code.startsWith("RPC")) return err(e.code, "Upstream RPC failed; not billed. Retry.", 502, rid);
           if (e instanceof PaidOnChainError) return err(e.code, e.message + " (not billed)", 400, rid);
           return err("INTERNAL", "Unexpected error; not billed.", 500, rid);
@@ -239,12 +281,17 @@ export default {
         if (!r.ok) return json({ ...r, hint: r.code === "UNDERPAID" ? `Minimum purchase is ${MIN_PURCHASE_USDC} USDC.` : undefined, request_id: rid }, 402, rid);
         const add = Math.floor(Number(r.paid) * CHECKS_PER_USDC);
         await env.KV.put(lock, JSON.stringify({ acct: acct.id, paid: r.paid, at: Date.now() }));
-        acct.credits = (acct.credits || 0) + add; await saveAccount(env, acct);
-        return json({ ok: true, paid_usdc: r.paid, credits_added: add, usage: usage(acct), request_id: rid }, 200, rid);
+        const cl = ledgerFor(env, aidOf(acct));
+        if (cl) {
+          try { acct.usageNow = (await cl.usage("credit", { snapshot: snap(acct), n: add })).usage; }
+          catch { await env.KV.delete(lock); return err("BILLING_UNAVAILABLE", "Could not add credits; the transaction was not redeemed. Retry.", 503, rid); }
+        }
+        else { acct.credits = (acct.credits || 0) + add; await saveAccount(env, acct); }
+        return json({ ok: true, paid_usdc: r.paid, credits_added: add, usage: await usageOf(env, acct), request_id: rid }, 200, rid);
       }
 
       if (path === "/v1/claims" || path === "/v1/claims/release") {
-        const ledger = ledgerFor(env, acct.id);
+        const ledger = ledgerFor(env, aidOf(acct));
         if (!ledger) return err("CLAIMS_UNAVAILABLE", "Double-claim protection is not enabled on this deployment.", 501, rid);
         try {
           if (req.method === "GET" && path === "/v1/claims") {
@@ -274,7 +321,7 @@ export default {
       const cm = path.match(/^\/v1\/checkouts(?:\/(chk_[0-9a-f]{28}))?(?:\/(cancel|stop-renewal))?$/);
       if (cm) {
         const [, cid, action] = cm;
-        const ledger = ledgerFor(env, acct.id);
+        const ledger = ledgerFor(env, aidOf(acct));
         if (!ledger) return err("CHECKOUTS_UNAVAILABLE", "Checkouts are not enabled on this deployment.", 501, rid);
         const out = (o, okStatus = 200) => o && o.error ? err(o.error[0], o.error[1], { NOT_FOUND: 404, LIMIT_REACHED: 403, BAD_STATE: 409 }[o.error[0]] || 400, rid) : json({ ok: true, ...o, request_id: rid }, okStatus, rid);
         try {
@@ -285,8 +332,9 @@ export default {
             if (v.error) return err(v.error[0], v.error[1], 400, rid);
             if (!acct.handle) {   // public routing handle for /pay pages; never derived from the API key
               acct.handle = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
-              await env.KV.put(P + "handle:" + acct.handle, acct.id); await saveAccount(env, acct);
+              await env.KV.put(P + "handle:" + acct.handle, aidOf(acct)); await saveAccount(env, acct);
             }
+            await usageOf(env, acct);   // make sure balances are in the Durable Object before buyers can submit
             return out(await ledger.checkouts("create", { spec: v.spec, origin: url.origin, limit: limitsFor(acct).activeCheckouts, handle: acct.handle }), 201);
           }
           if (!cid && req.method === "GET") return out(await ledger.checkouts(`?limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}` + (url.searchParams.get("status") ? `&status=${encodeURIComponent(url.searchParams.get("status"))}` : "")));
@@ -301,7 +349,7 @@ export default {
       const hm = path.match(/^\/v1\/(webhooks|events|watches)(?:\/([a-z]{3}_[0-9a-f]{20}))?(?:\/(enable|test|deliveries|replay|cancel))?$/);
       if (hm) {
         const [, kind, id, action] = hm;
-        const ledger = ledgerFor(env, acct.id);
+        const ledger = ledgerFor(env, aidOf(acct));
         if (!ledger) return err("WEBHOOKS_UNAVAILABLE", "Webhooks and watches are not enabled on this deployment.", 501, rid);
         const limits = limitsFor(acct);
         const out = (o, okStatus = 200) => o && o.error ? err(o.error[0], o.error[1], o.error[0] === "NOT_FOUND" ? 404 : o.error[0] === "LIMIT_REACHED" ? 403 : 400, rid) : json({ ok: true, ...o, request_id: rid }, okStatus, rid);
@@ -336,15 +384,14 @@ export default {
               if (error) return err(error[0], error[1], error[2], rid);
               const spec = await watchSpec(b, url.origin);
               if (spec.error) return err(spec.error[0], spec.error[1] + " (not billed)", 400, rid);
-              const spent = consume(acct);
+              const spent = await bill(env, acct);   // errors fall through to WEBHOOKS_UNAVAILABLE (503), nothing billed
               if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402, rid);
               let r;
               try { r = await ledger.hooks("watches/add", { spec, limit: limits.activeWatches }); }
-              catch (e) { refund(acct, spent); await saveAccount(env, acct); throw e; }
-              if (r.error || r.existing) refund(acct, spent); else acct.total = (acct.total || 0) + 1;
-              await saveAccount(env, acct);
+              catch (e) { await unbill(env, acct, spent); throw e; }
+              if (r.error || r.existing) await unbill(env, acct, spent);
               if (r.error) return out(r);
-              return json({ ok: true, watch: r.watch, existing: !!r.existing, billed: r.existing ? "none" : spent, usage: usage(acct), request_id: rid }, r.existing ? 200 : 201, rid);
+              return json({ ok: true, watch: r.watch, existing: !!r.existing, billed: r.existing ? "none" : spent, usage: await usageOf(env, acct), request_id: rid }, r.existing ? 200 : 201, rid);
             }
           }
         } catch { return err("WEBHOOKS_UNAVAILABLE", "Webhook service unavailable; not billed. Retry.", 503, rid); }

@@ -271,13 +271,14 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Shipped
 
-- **Hosted API (December 2026):** hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
+- **Hosted API (December 2026):** merchant console and key rotation (beta); hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
 - **v0.3:** 24 EVM networks, Solana, Tron and Bitcoin; USDC, USDT, EURC, DAI and native coins; bridged-token opt-in; testnets; chain directory
 - **v0.2:** Ed25519-signed receipts (hosted key \`poc-2026-12\`), RPC failover and timeouts, finality options, TypeScript types, new docs site
 
 ## Now
 
-- Merchant console: keys, usage, history, webhooks, exports
+- Opening the paid plans: flat monthly prices with included caps, paid in stablecoins
+- Library 0.4.0 on npm with \`verifyWebhook\`
 
 ## Next
 
@@ -319,6 +320,13 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - Printable receipts with in-browser signature checks and signed JSON download
 - Renewal links for subscriptions: \`renew_every_days\` creates the next checkout and sends \`checkout.renewal_due\`
 - Events \`checkout.paid\`, \`checkout.expired\`, \`checkout.renewal_due\`
+
+**Hosted API: console, account and plan limits**
+- [Console](/console) (beta): usage and a 30-day chart, checkouts, claims, webhooks with delivery logs, events with replay, watches, CSV/JSON export, key rotation
+- \`GET /v1/account\` and \`POST /v1/keys/rotate\`; usage, checkouts, claims and webhooks stay with the account when a key is rotated
+- Usage and credits are now kept in each account's Durable Object: atomic under concurrency, and no longer limited by Workers KV's daily write allowance. Existing balances are carried over automatically
+- Plan limits are enforced in one place; paid plans stay unavailable until they open
+- Invalid chains are rejected before billing, even when the monthly allowance is used up
 
 **Docs and site**
 - Recipes: [pay-per-request APIs and AI agents (HTTP 402)](/docs/agents-pay-per-request), [Telegram and Discord paid access](/docs/bot-payment-gating), [Shopify and WooCommerce](/docs/ecommerce-shopify-woocommerce)

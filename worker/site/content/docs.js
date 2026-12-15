@@ -178,6 +178,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 501 / 503 | \`WEBHOOKS_UNAVAILABLE\` | webhooks need the Durable Object binding and a signing key; 503: retry |
 | 501 | \`CLAIMS_UNAVAILABLE\` | this deployment has no claims ledger (self-hosted without the Durable Object binding) |
 | 503 | \`CLAIMS_UNAVAILABLE\` | the claims ledger did not answer; retry |
+| 503 | \`BILLING_UNAVAILABLE\` | usage could not be read or updated; nothing was billed, retry |
 | 500 | \`INTERNAL\` | unexpected error; please report the \`request_id\` |
 
 ## Other endpoints
@@ -188,6 +189,8 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`GET /v1/chains\` | no | every chain and token with addresses, decimals, defaults and status |
 | \`POST /v1/keys\` | no | create an API key (3 per network per day) |
 | \`GET /v1/usage\` | key | this month's usage and credits |
+| \`GET /v1/account\` | key | plan, limits, usage and billed verifications per day (last 30 days) |
+| \`POST /v1/keys/rotate\` | key | replace your key; the old one stops working within about a minute, and usage, claims, webhooks and checkouts stay with the account |
 | \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
 | \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin) |
 | \`GET /v1/claims?chain=…&tx=…\` | key | is this transaction claimed, and by which \`order_id\` |
@@ -199,7 +202,8 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 
 ## Limits
 
-- **Monthly quota:** 100 free verifications per key per month, then prepaid credits.
+- **Monthly quota:** 100 free verifications per account per month, then prepaid credits. Watches and checkout submissions count as one verification each.
+- **Free plan limits:** 3 webhook endpoints, 25 active watches, 25 open checkouts, the latest 500 events. See them live in the [console](/console) or via \`GET /v1/account\`.
 - **Key creation:** 3 keys per network per day.
 - **Request size:** 16 KB.
 - **No per-second rate limit is enforced today.** Please stay under about 5 requests per second per key; bursts can hit limits of the public RPCs behind the API and return \`RPC_*\` errors (not billed).
