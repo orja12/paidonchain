@@ -2,12 +2,13 @@
 // cannot drift from the code. Also derives a Postman (v2.1) collection and llms.txt.
 import { REGISTRY } from "../src/index.js";
 import { EVENT_TYPES } from "../cloud/hooks.js";
+const CHK = { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^chk_[0-9a-f]{28}$" } };
 const ID = p => ({ name: "id", in: "path", required: true, schema: { type: "string", pattern: `^${p}_[0-9a-f]{20}$` } });
 
 const CHAIN_KEYS = Object.keys(REGISTRY);
 const err = { $ref: "#/components/schemas/Error" };
 const resp = (description, schema) => ({ description, content: { "application/json": { schema } } });
-const errors = (...codes) => Object.fromEntries(codes.map(c => [c, resp({ 400: "Invalid input (not billed)", 401: "Missing or invalid API key", 402: "Quota exceeded or payment not found", 404: "Not found", 405: "Wrong method", 409: "Conflict", 413: "Body too large", 429: "Rate limited", 501: "Feature not enabled on this deployment", 502: "Upstream RPC failed (not billed)", 503: "Temporarily unavailable (not billed)" }[c], err)]));
+const errors = (...codes) => Object.fromEntries(codes.map(c => [c, resp({ 400: "Invalid input (not billed)", 401: "Missing or invalid API key", 402: "Quota exceeded or payment not found", 403: "Plan limit reached", 410: "No longer available", 404: "Not found", 405: "Wrong method", 409: "Conflict", 413: "Body too large", 429: "Rate limited", 501: "Feature not enabled on this deployment", 502: "Upstream RPC failed (not billed)", 503: "Temporarily unavailable (not billed)" }[c], err)]));
 
 export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, TREASURY, CREDIT_CHAINS }) {
   return {
@@ -22,7 +23,7 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
     externalDocs: { description: "API reference", url: origin + "/docs/api" },
     servers: [{ url: origin }],
     security: [{ apiKey: [] }],
-    tags: [{ name: "Verification" }, { name: "Claims" }, { name: "Webhooks" }, { name: "Account" }, { name: "Discovery" }],
+    tags: [{ name: "Verification" }, { name: "Claims" }, { name: "Webhooks" }, { name: "Checkout" }, { name: "Account" }, { name: "Discovery" }],
     paths: {
       "/v1/verify": { post: {
         tags: ["Verification"], operationId: "verifyPayment", summary: "Verify that a transaction paid at least min_amount of a token to an address",
@@ -67,6 +68,17 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
       },
       "/v1/watches/{id}": { get: { tags: ["Webhooks"], operationId: "getWatch", summary: "A watch and its last result", parameters: [ID("wat")], responses: { 200: resp("Watch", { type: "object", properties: { ok: { const: true }, watch: { $ref: "#/components/schemas/Watch" } } }), ...errors(401, 404) } } },
       "/v1/watches/{id}/cancel": { post: { tags: ["Webhooks"], operationId: "cancelWatch", summary: "Stop watching", parameters: [ID("wat")], responses: { 200: resp("Cancelled", { type: "object", properties: { ok: { const: true }, watch: { $ref: "#/components/schemas/Watch" } } }), ...errors(401, 404) } } },
+      "/v1/checkouts": {
+        get: { tags: ["Checkout"], operationId: "listCheckouts", summary: "List hosted checkouts", parameters: [{ name: "status", in: "query", schema: { type: "string", enum: ["open", "pending", "paid", "expired", "cancelled"] } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 200 } }], responses: { 200: resp("Checkouts", { type: "object", properties: { ok: { const: true }, checkouts: { type: "array", items: { $ref: "#/components/schemas/Checkout" } } } }), ...errors(401, 501) } },
+        post: { tags: ["Checkout"], operationId: "createCheckout", summary: "Create a hosted, non-custodial checkout (payment page + embeddable button)",
+          requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/CheckoutRequest" }, examples: { plan: { summary: "Monthly plan on Base and Tron", value: { title: "Pro plan, 1 month", amount: "29", options: [{ chain: "base", token: "USDC", to: "0x" + "22".repeat(20) }, { chain: "tron", token: "USDT", to: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" }], order_id: "inv-1042", renew_every_days: 30 } } } } } },
+          responses: { 201: resp("Created", { type: "object", properties: { ok: { const: true }, checkout: { $ref: "#/components/schemas/Checkout" } } }), ...errors(400, 401, 403, 501, 503) } },
+      },
+      "/v1/checkouts/{id}": { get: { tags: ["Checkout"], operationId: "getCheckout", summary: "One checkout with its verification result", parameters: [CHK], responses: { 200: resp("Checkout", { type: "object", properties: { ok: { const: true }, checkout: { $ref: "#/components/schemas/Checkout" } } }), ...errors(401, 404) } } },
+      "/v1/checkouts/{id}/cancel": { post: { tags: ["Checkout"], operationId: "cancelCheckout", summary: "Cancel an open checkout", parameters: [CHK], responses: { 200: resp("Cancelled", { type: "object" }), ...errors(401, 404, 409) } } },
+      "/v1/checkouts/{id}/stop-renewal": { post: { tags: ["Checkout"], operationId: "stopRenewal", summary: "Stop renewals of a paid checkout", parameters: [CHK], responses: { 200: resp("Updated", { type: "object" }), ...errors(401, 404) } } },
+      "/pay/{id}/data": { get: { tags: ["Checkout"], operationId: "publicCheckout", summary: "Public checkout data shown on the payment page", security: [], parameters: [CHK], responses: { 200: resp("Public checkout", { type: "object" }), ...errors(404) } } },
+      "/pay/{id}/submit": { post: { tags: ["Checkout"], operationId: "submitPayment", summary: "Buyer submits a transaction for a payment option", security: [], parameters: [CHK], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["option", "tx"], properties: { option: { type: "integer" }, tx: { type: "string" } } } } } }, responses: { 200: resp("Submitted", { type: "object" }), ...errors(400, 402, 404, 409, 429) } } },
       "/v1/payment-uri": { get: {
         tags: ["Verification"], operationId: "paymentUri", summary: "Wallet payment link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin)",
         parameters: [
@@ -125,6 +137,11 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
         WebhookEndpoint: { type: "object", properties: { id: { type: "string" }, url: { type: "string" }, events: { type: "array", items: { type: "string" } }, status: { type: "string", enum: ["active", "disabled"] }, consecutive_failures: { type: "integer" }, last_success_at: { type: ["string", "null"] }, last_failure_at: { type: ["string", "null"] }, disabled_reason: { type: ["string", "null"] } } },
         Event: { type: "object", required: ["id", "type", "created_at", "data"], properties: { id: { type: "string" }, type: { type: "string", enum: EVENT_TYPES }, created_at: { type: "string", format: "date-time" }, api_version: { type: "string" }, data: { type: "object" } } },
         Watch: { type: "object", properties: { id: { type: "string" }, status: { type: "string" }, chain: { type: "string" }, tx: { type: "string" }, to: { type: "string" }, token: { type: ["string", "null"] }, min_amount: { type: "string" }, order_id: { type: ["string", "null"] }, claim: { type: "boolean" }, until: { type: "string" }, checks: { type: "integer" }, expires_at: { type: "string" }, next_check_at: { type: ["string", "null"] }, last_result: { type: ["object", "null"] } } },
+        CheckoutRequest: { type: "object", required: ["title", "amount", "options"], properties: { title: { type: "string", maxLength: 120 }, description: { type: "string", maxLength: 500 }, amount: { type: "string" },
+          options: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", required: ["chain", "to"], properties: { chain: { $ref: "#/components/schemas/Chain" }, token: { type: "string" }, to: { type: "string" }, allow_bridged: { type: "boolean" } } } },
+          order_id: { type: "string" }, customer_ref: { type: "string" }, success_url: { type: "string" }, cancel_url: { type: "string" }, expires_in: { type: "integer", minimum: 300, maximum: 604800 },
+          until: { type: "string", enum: ["confirmed", "finalized"] }, unique_amount: { type: "boolean", default: true }, renew_every_days: { type: "integer", minimum: 1, maximum: 366 }, renew_notice_days: { type: "integer", minimum: 0, maximum: 30 }, metadata: { type: "object" } } },
+        Checkout: { type: "object", properties: { id: { type: "string" }, url: { type: "string" }, status: { type: "string", enum: ["open", "pending", "paid", "expired", "cancelled"] }, title: { type: "string" }, amount: { type: "string" }, options: { type: "array", items: { type: "object" } }, expires_at: { type: "string" }, paid_at: { type: ["string", "null"] }, chain: { type: ["string", "null"] }, tx: { type: ["string", "null"] }, receipt_url: { type: ["string", "null"] }, receipt: { $ref: "#/components/schemas/Receipt" } } },
         Error: { type: "object", required: ["ok", "code"], properties: { ok: { const: false }, code: { type: "string" }, error: { type: "string" }, request_id: { type: "string" }, order_id: { type: "string", description: "ALREADY_CLAIMED: the order that owns the transaction" }, receipt: { $ref: "#/components/schemas/Receipt" } } },
       },
     },

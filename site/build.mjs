@@ -28,7 +28,7 @@ const css = await build({ entryPoints: [join(here, "src/site.css")], bundle: tru
 emit("css", "site", "css", Buffer.from(css.outputFiles[0].text));
 
 // Classic scripts and ES modules
-for (const [key, file, fmt] of [["theme", "theme.js", "iife"], ["app", "app.js", "iife"], ["home", "home.js", "esm"], ["playground", "playground.js", "esm"], ["hero", "hero.js", "esm"], ["chains", "chains.js", "esm"], ["calculator", "calculator.js", "esm"], ["status", "status.js", "esm"]]) {
+for (const [key, file, fmt] of [["theme", "theme.js", "iife"], ["app", "app.js", "iife"], ["home", "home.js", "esm"], ["playground", "playground.js", "esm"], ["hero", "hero.js", "esm"], ["chains", "chains.js", "esm"], ["calculator", "calculator.js", "esm"], ["status", "status.js", "esm"], ["pay", "pay.js", "esm"], ["receipt", "receipt.js", "esm"], ["builder", "builder.js", "esm"], ["widget", "widget.js", "iife"]]) {
   const r = await build({ entryPoints: [join(here, "src", file)], bundle: true, minify: true, format: fmt, target: "es2020", write: false, external: ["/lib/*"], legalComments: "eof" });
   emit(key, file.replace(/\.js$/, ""), "js", Buffer.from(r.outputFiles[0].text));
 }
@@ -44,7 +44,9 @@ writeFileSync(join(out, "THIRD_PARTY_NOTICES.txt"),
   "Third-party software used by the PaidOnChain website (not by the paidonchain npm package).\n\n" +
   lic("three.js (MIT)", "node_modules/three/LICENSE") +
   lic("Inter (SIL OFL 1.1)", "node_modules/@fontsource-variable/inter/LICENSE") +
-  lic("JetBrains Mono (SIL OFL 1.1)", "node_modules/@fontsource-variable/jetbrains-mono/LICENSE"));
+  lic("JetBrains Mono (SIL OFL 1.1)", "node_modules/@fontsource-variable/jetbrains-mono/LICENSE") +
+  // qrcode-generator ships its license in the source header (no LICENSE file): header + the MIT terms it names
+  `==== qrcode-generator (MIT) ====\n\n${readFileSync(join(here, "node_modules/qrcode-generator/dist/qrcode.mjs"), "utf8").split("\n").slice(0, 15).map(l => l.replace(/^\/\/ ?/, "")).join("\n").trim()}\n\nCopyright (c) 2009 Kazuhiko Arase\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\n`);
 
 // Cache headers for Cloudflare static assets: hashed files are immutable.
 writeFileSync(join(root, "public", "_headers"), `/assets/*\n  X-Content-Type-Options: nosniff\n  Cache-Control: public, max-age=31536000, immutable\n/assets/og.jpg\n  ! Cache-Control\n  Cache-Control: public, max-age=86400\n/assets/THIRD_PARTY_NOTICES.txt\n  ! Cache-Control\n  Cache-Control: public, max-age=86400\n`);

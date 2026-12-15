@@ -89,6 +89,12 @@ export class Ledger {
       case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
       case "/hooks/watches/get": out = { watch: this.hooks.getWatch(q.get("id")) }; break;
       case "/hooks/watches/cancel": out = await this.hooks.cancelWatch(body.id); break;
+      case "/checkouts/create": out = await this.hooks.checkouts.create(body.spec, { origin: body.origin, limit: body.limit, handle: body.handle }); break;
+      case "/checkouts": out = { checkouts: this.hooks.checkouts.list(q.get("limit"), q.get("status")) }; break;
+      case "/checkouts/get": out = { checkout: this.hooks.checkouts.get(q.get("id"), { pub: q.get("public") === "1" }) }; break;
+      case "/checkouts/cancel": out = await this.hooks.checkouts.cancel(body.id); break;
+      case "/checkouts/stop-renewal": out = await this.hooks.checkouts.stopRenewal(body.id); break;
+      case "/checkouts/submit": out = await this.hooks.checkouts.submit(body.id, body, body.watchLimit); break;
       default: return new Response("not found", { status: 404 });
     }
     return Response.json(out);
@@ -110,6 +116,7 @@ export function ledgerFor(env, accountId) {
     claim: rec => call("/claim", rec),
     release: (chain, tx) => call("/release", { chain, tx }).then(x => x.released),
     hooks: (path, body) => call("/hooks/" + path, body),
+    checkouts: (path, body) => call("/checkouts" + (!path ? "" : path.startsWith("?") ? path : "/" + path), body),
     list: (limit, before) => call(`/list?limit=${encodeURIComponent(limit ?? 50)}` + (before != null ? `&before=${encodeURIComponent(before)}` : "")),
   };
 }

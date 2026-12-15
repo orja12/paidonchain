@@ -2,6 +2,7 @@
 const API = "https://paidonchain.alrudaini-omar.workers.dev";
 
 import { WEBHOOKS_DOC } from "./webhooks-doc.js";
+import { CHECKOUT_DOC } from "./checkout-doc.js";
 export const CORE_DOCS = [
 { path: "/docs/quickstart", title: "Quickstart", desc: "Verify a stablecoin payment on any major chain in one call, with the free MIT library or the hosted API.", body: `
 # Quickstart
@@ -172,6 +173,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 413 | \`BODY_TOO_LARGE\` | body over 16 KB |
 | 429 | \`RATE_LIMITED\` | more than 3 keys created from one network in a day |
 | 502 | \`RPC_HTTP\`, \`RPC_ERROR\`, \`RPC_TIMEOUT\`, \`RPC_BAD_RESPONSE\` | the upstream RPC failed; retry with backoff |
+| 400-503 | \`BAD_TITLE\`, \`BAD_OPTIONS\`, \`BAD_STATE\`, \`CHECKOUTS_UNAVAILABLE\`, \`CHECKOUT_UNAVAILABLE\` and others | [hosted checkout](/docs/checkout#endpoints) |
 | 501 / 503 | \`WEBHOOKS_UNAVAILABLE\` | webhooks need the Durable Object binding and a signing key; 503: retry |
 | 501 | \`CLAIMS_UNAVAILABLE\` | this deployment has no claims ledger (self-hosted without the Durable Object binding) |
 | 503 | \`CLAIMS_UNAVAILABLE\` | the claims ledger did not answer; retry |
@@ -190,6 +192,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`GET /v1/claims?chain=…&tx=…\` | key | is this transaction claimed, and by which \`order_id\` |
 | \`GET /v1/claims?limit=50&before=…\` | key | your most recent claims, newest first (\`before\`: ISO time for paging) |
 | \`POST /v1/claims/release\` | key | \`{ "chain", "tx" }\`: remove a claim (refunds, tests) |
+| \`/v1/checkouts\`, \`/pay/{id}\` | key / public | hosted, non-custodial checkout: see [Hosted checkout](/docs/checkout) |
 | \`/v1/webhooks\`, \`/v1/events\`, \`/v1/watches\` | key | signed webhooks and the confirmation watcher: see [Webhooks & watches](/docs/webhooks) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
 
@@ -314,4 +317,5 @@ If a private key leaks, remove its public key from the published list (receipts 
 - **Receipts don't block reuse on their own:** a receipt proves what was verified. To stop one transaction paying for two orders, send \`claim: true\` (hosted API, [double-claim protection](/docs/api#double-claim-protection)), which uses a strongly consistent Durable Object ledger, or keep a unique \`(chain, tx)\` constraint in your own database. Doing both is the most robust.
 ` },
 WEBHOOKS_DOC,
+CHECKOUT_DOC,
 ];

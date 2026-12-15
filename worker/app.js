@@ -2,10 +2,14 @@
 // The Worker entry point is worker/index.js. Billing runs on PaidOnChain itself.
 import { verifyPayment, paymentURI, PaidOnChainError, CHAINS, listChains, NOT_SUPPORTED } from "../src/index.js";
 import { route as siteRoute, notFound, PAGE_PATHS, DOC_PAGES } from "./site/index.js";
+import { layout } from "./site/layout.js";
+import { payPage as payBody, receiptPage as receiptBody } from "./site/content/pay.js";
+import { ASSETS } from "./site/assets.js";
 import { openapi, postman, llmsTxt } from "./openapi.js";
 import { LIB_SOURCES } from "./lib-sources.js";
 import { ledgerFor } from "../cloud/ledger.js";
 import { limitsFor } from "../cloud/plans.js";
+import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
 import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt } from "./core.js";
 export { rpcFor, normTx } from "./core.js";
 
@@ -94,6 +98,7 @@ export default {
       const spec = openapi({ origin: url.origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, TREASURY, CREDIT_CHAINS });
       return new Response(JSON.stringify(path === "/openapi.json" ? spec : postman(spec), null, 2), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
     }
+    if (req.method === "GET" && path === "/widget.js") return new Response(null, { status: 302, headers: { location: ASSETS.widget, "cache-control": "public, max-age=300", ...CORS } });
     if (req.method === "GET" && path === "/llms.txt") return new Response(llmsTxt({ origin: url.origin, docs: DOC_PAGES, FREE_PER_MONTH }), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
     if (req.method === "GET" && path === "/.well-known/paidonchain-keys.json") {
       return json({ issuer: String(env?.RECEIPT_ISSUER || url.origin), keys: await publishedKeys(env) }, 200, rid);
@@ -117,6 +122,43 @@ export default {
       await env.KV.put(P + "acct:" + id, JSON.stringify({ created: Date.now(), month: month(), freeUsed: 0, credits: 0, total: 0 }));
       await env.KV.put(ipKey, String(n + 1), { expirationTtl: 172800 });
       return json({ ok: true, api_key: key, note: "Store this key now. It cannot be shown again.", free_per_month: FREE_PER_MONTH, request_id: rid }, 200, rid);
+    }
+
+    // ---- public checkout pages and their JSON (cloud/, AGPL-3.0-only) ----
+    const pm = path.match(/^\/pay\/(chk_[0-9a-f]{28})(?:\/(data|submit|receipt))?$/);
+    if (pm) {
+      const [, cid, action] = pm;
+      const acctId = await env.KV.get(P + "handle:" + CHECKOUT_ID.exec(cid)[1]);
+      const ledger = acctId ? ledgerFor(env, acctId) : null;
+      if (!action && (req.method === "GET" || req.method === "HEAD")) return html(payPage(cid), 200, req.method === "HEAD");
+      if (!ledger) return action === "receipt" ? html(notFound(path), 404) : err("NOT_FOUND", "No such checkout", 404, rid);
+      try {
+        if (action === "data" && req.method === "GET") {
+          const r = await ledger.checkouts(`get?id=${cid}&public=1`);
+          return r.checkout ? json({ ok: true, checkout: r.checkout, request_id: rid }, 200, rid) : err("NOT_FOUND", "No such checkout", 404, rid);
+        }
+        if (action === "receipt" && req.method === "GET") {
+          const r = await ledger.checkouts(`get?id=${cid}&public=1`);
+          return r.checkout ? html(receiptPage(r.checkout), 200, false, "no-store") : html(notFound(path), 404);
+        }
+        if (action === "submit" && req.method === "POST") {
+          const { body: b, error } = await readJson(req);
+          if (error) return err(error[0], error[1], error[2], rid);
+          const raw = await env.KV.get(P + "acct:" + acctId);
+          if (!raw) return err("NOT_FOUND", "No such checkout", 404, rid);
+          const acct = { id: acctId, ...JSON.parse(raw) };
+          const spent = consume(acct);
+          if (!spent) return err("CHECKOUT_UNAVAILABLE", "This merchant cannot accept payments right now. Please contact them.", 402, rid);
+          let r;
+          try { r = await ledger.checkouts("submit", { id: cid, option: b.option, tx: b.tx, watchLimit: limitsFor(acct).activeWatches }); }
+          catch { refund(acct, spent); await saveAccount(env, acct); return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
+          if (r.error || !r.billable) refund(acct, spent); else acct.total = (acct.total || 0) + 1;
+          await saveAccount(env, acct);
+          if (r.error) return err(r.error[0], r.error[1], { NOT_FOUND: 404, EXPIRED: 410, PENDING: 409, ALREADY_CLAIMED: 409, TOO_MANY_ATTEMPTS: 429, LIMIT_REACHED: 429 }[r.error[0]] || 400, rid);
+          return json({ ok: true, checkout: r.checkout, request_id: rid }, 200, rid);
+        }
+      } catch { return err("CHECKOUT_UNAVAILABLE", "Temporarily unavailable. Retry.", 503, rid); }
+      return err("METHOD_NOT_ALLOWED", "Unsupported method", 405, rid);
     }
 
     if (path.startsWith("/v1/")) {
@@ -228,6 +270,33 @@ export default {
         return err("METHOD_NOT_ALLOWED", "Use GET /v1/claims or POST /v1/claims/release", 405, rid);
       }
 
+      // ---- checkouts (cloud/, AGPL-3.0-only) ----
+      const cm = path.match(/^\/v1\/checkouts(?:\/(chk_[0-9a-f]{28}))?(?:\/(cancel|stop-renewal))?$/);
+      if (cm) {
+        const [, cid, action] = cm;
+        const ledger = ledgerFor(env, acct.id);
+        if (!ledger) return err("CHECKOUTS_UNAVAILABLE", "Checkouts are not enabled on this deployment.", 501, rid);
+        const out = (o, okStatus = 200) => o && o.error ? err(o.error[0], o.error[1], { NOT_FOUND: 404, LIMIT_REACHED: 403, BAD_STATE: 409 }[o.error[0]] || 400, rid) : json({ ok: true, ...o, request_id: rid }, okStatus, rid);
+        try {
+          if (!cid && req.method === "POST") {
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            const v = checkoutSpec(b);
+            if (v.error) return err(v.error[0], v.error[1], 400, rid);
+            if (!acct.handle) {   // public routing handle for /pay pages; never derived from the API key
+              acct.handle = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
+              await env.KV.put(P + "handle:" + acct.handle, acct.id); await saveAccount(env, acct);
+            }
+            return out(await ledger.checkouts("create", { spec: v.spec, origin: url.origin, limit: limitsFor(acct).activeCheckouts, handle: acct.handle }), 201);
+          }
+          if (!cid && req.method === "GET") return out(await ledger.checkouts(`?limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}` + (url.searchParams.get("status") ? `&status=${encodeURIComponent(url.searchParams.get("status"))}` : "")));
+          if (cid && !action && req.method === "GET") { const r = await ledger.checkouts(`get?id=${cid}`); return r.checkout ? out(r) : err("NOT_FOUND", "No such checkout", 404, rid); }
+          if (cid && action === "cancel" && req.method === "POST") return out(await ledger.checkouts("cancel", { id: cid }));
+          if (cid && action === "stop-renewal" && req.method === "POST") return out(await ledger.checkouts("stop-renewal", { id: cid }));
+        } catch { return err("CHECKOUTS_UNAVAILABLE", "Checkout service unavailable. Retry.", 503, rid); }
+        return err("METHOD_NOT_ALLOWED", "Unsupported method for this route. See /docs/checkout", 405, rid);
+      }
+
       // ---- webhooks, events and watches (cloud/, AGPL-3.0-only) ----
       const hm = path.match(/^\/v1\/(webhooks|events|watches)(?:\/([a-z]{3}_[0-9a-f]{20}))?(?:\/(enable|test|deliveries|replay|cancel))?$/);
       if (hm) {
@@ -331,6 +400,9 @@ const SECURITY_HEADERS = {
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
   "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
-function html(s, status = 200, head = false) {
-  return new Response(head ? null : s, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": status === 200 ? "public, max-age=300" : "no-store", ...SECURITY_HEADERS } });
+const payPage = () => layout({ title: "Checkout", desc: "Pay with stablecoins directly to the merchant.", path: "/pay", body: payBody(), noindex: true, bare: true });
+const receiptPage = c => layout({ title: "Receipt", desc: "Payment receipt", path: "/pay", body: receiptBody(c), noindex: true, bare: true });
+
+function html(s, status = 200, head = false, cache = null) {
+  return new Response(head ? null : s, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache || (status === 200 ? "public, max-age=300" : "no-store"), ...SECURITY_HEADERS } });
 }

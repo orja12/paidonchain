@@ -8,8 +8,9 @@
 // RPC calls low on the Workers Free plan.
 import { verifyPayment, signWebhook, CHAINS } from "../src/index.js";
 import { rpcFor, getSigner, buildReceipt } from "../worker/core.js";
+import { Checkouts } from "./checkout.js";
 
-export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired", "ping"];
+export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired", "checkout.paid", "checkout.expired", "checkout.renewal_due", "ping"];
 export const EVENT_API_VERSION = "2026-12-15";
 const RETRY_DELAYS_S = [10, 60, 300, 1800, 7200, 21600];   // 7 attempts over about 8.6 hours
 const DISABLE_AFTER_FAILURES = 15;                           // consecutive failed attempts
@@ -58,6 +59,7 @@ export class Hooks {
       id TEXT PRIMARY KEY, event_id TEXT NOT NULL, endpoint_id TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
       next_at INTEGER NOT NULL, last_code INTEGER, last_error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries (status, next_at)");
+    this.checkouts = new Checkouts(ctx, env, this);
   }
 
   rows(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
@@ -107,6 +109,7 @@ export class Hooks {
     // retention: keep the newest events and their delivery log
     const cut = this.one("SELECT created_at FROM events ORDER BY created_at DESC LIMIT 1 OFFSET ?", retention);
     if (cut) { this.sql.exec("DELETE FROM deliveries WHERE event_id IN (SELECT id FROM events WHERE created_at <= ?) AND status != 'pending'", cut.created_at); this.sql.exec("DELETE FROM events WHERE created_at <= ? AND id NOT IN (SELECT event_id FROM deliveries WHERE status = 'pending')", cut.created_at); }
+    if (data && data.checkout_id) await this.checkouts.onEvent(type, data);
     await this.schedule();
     return event;
   }
@@ -124,7 +127,7 @@ export class Hooks {
   }
   listEvents(limit = 50, type = null) {
     const n = Math.min(Number(limit) || 50, 200);
-    const r = type ? this.rows("SELECT body FROM events WHERE type = ? ORDER BY created_at DESC LIMIT ?", type, n) : this.rows("SELECT body FROM events ORDER BY created_at DESC LIMIT ?", n);
+    const r = type ? this.rows("SELECT body FROM events WHERE type = ? ORDER BY created_at DESC, rowid DESC LIMIT ?", type, n) : this.rows("SELECT body FROM events ORDER BY created_at DESC, rowid DESC LIMIT ?", n);
     return r.map(x => JSON.parse(x.body));
   }
   async replay(eventId, endpointId = null) {
@@ -168,7 +171,7 @@ export class Hooks {
   }
 
   eventData(w, s, result, extra = {}) {
-    return { watch_id: w.id, chain: w.chain, tx: w.tx, to: s.to, token: result?.token ?? s.token ?? null, min_amount: s.minAmount, order_id: s.orderId ?? null, result, ...extra };
+    return { watch_id: w.id, chain: w.chain, tx: w.tx, to: s.to, token: result?.token ?? s.token ?? null, min_amount: s.minAmount, order_id: s.orderId ?? null, ...(s.checkoutId ? { checkout_id: s.checkoutId } : {}), result, ...extra };
   }
 
   async checkWatch(w) {
@@ -292,7 +295,7 @@ export class Hooks {
   nextDue() {
     const a = this.one("SELECT MIN(next_check_at) AS t FROM watches WHERE status = 'watching'")?.t;
     const b = this.one("SELECT MIN(next_at) AS t FROM deliveries WHERE status = 'pending'")?.t;
-    const ts = [a, b].filter(x => x != null);
+    const ts = [a, b, ...this.checkouts.nextDue()].filter(x => x != null);
     return ts.length ? Math.min(...ts) : null;
   }
   async schedule() {
@@ -306,6 +309,7 @@ export class Hooks {
     const now = Date.now();
     for (const d of this.rows("SELECT * FROM deliveries WHERE status = 'pending' AND next_at <= ? ORDER BY next_at LIMIT ?", now, MAX_DELIVERIES_PER_RUN)) await this.deliver(d);
     for (const w of this.rows("SELECT * FROM watches WHERE status = 'watching' AND next_check_at <= ? ORDER BY next_check_at LIMIT ?", now, MAX_WATCHES_PER_RUN)) await this.checkWatch(w);
+    await this.checkouts.run(now);
     // deliveries created during this run go out on the next alarm (at least 1 s later)
     await this.ctx.storage.deleteAlarm();
     await this.schedule();

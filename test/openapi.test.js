@@ -22,7 +22,8 @@ test("/openapi.json is OpenAPI 3.1 and matches the Worker's /v1 routes both ways
   // every documented operation reaches a real handler (no generic 404)
   const key = (await (await W.fetch(new Request("https://api.test/v1/keys", { method: "POST", headers: { "cf-connecting-ip": "6.6.6.6" } }), env)).json()).api_key;
   for (const [p, ops] of Object.entries(spec.paths)) for (const m of Object.keys(ops)) {
-    const sample = { whe: "whe_", evt: "evt_", wat: "wat_" }[(ops[m].parameters || []).find(x => x.in === "path")?.schema.pattern.slice(1, 4)];
+    const pat = (ops[m].parameters || []).find(x => x.in === "path")?.schema.pattern || "";
+    const sample = pat.startsWith("^chk_") ? "chk_" + "0".repeat(8) : { whe: "whe_", evt: "evt_", wat: "wat_" }[pat.slice(1, 4)];
     const res = await W.fetch(new Request("https://api.test" + p.replace("{id}", (sample || "") + "0".repeat(20)), { method: m.toUpperCase(), headers: { "content-type": "application/json", "cf-connecting-ip": "7.7.7.7", authorization: "Bearer " + key }, body: m === "post" ? "{}" : undefined }), env);
     const j = await res.json().catch(() => ({}));
     assert.ok(!["NOT_FOUND", "METHOD_NOT_ALLOWED", "UNAUTHORIZED"].includes(j.code) || (j.code === "NOT_FOUND" && !/No such API route/.test(j.error)), `${m.toUpperCase()} ${p} is routed (${j.code})`);
@@ -50,4 +51,9 @@ test("/v1/health reports claims availability", async () => {
   assert.equal(off.claims.enabled, false);
   const on = await (await W.fetch(new Request("https://api.test/v1/health"), { ...env, LEDGER: {} })).json();
   assert.equal(on.claims.enabled, true);
+});
+
+test("every documented response code has a description", async () => {
+  const spec = JSON.parse((await get("/openapi.json")).t);
+  for (const [p, ops] of Object.entries(spec.paths)) for (const [m, op] of Object.entries(ops)) for (const [code, r] of Object.entries(op.responses)) assert.ok(r && r.description, `${m} ${p} ${code}`);
 });

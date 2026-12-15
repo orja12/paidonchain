@@ -10,7 +10,7 @@ export const NPM = "https://www.npmjs.com/package/paidonchain";
 
 export const DOCS_NAV = [
   { title: "Get started", items: [["Overview", "/docs"], ["Quickstart", "/docs/quickstart"], ["Playground", "/playground"]] },
-  { title: "Reference", items: [["API reference", "/docs/api"], ["Webhooks & watches", "/docs/webhooks"], ["Signed receipts", "/docs/receipts"], ["Library (npm)", "/docs/library"], ["Chains & tokens", "/docs/chains"], ["Chain directory", "/chains"]] },
+  { title: "Reference", items: [["API reference", "/docs/api"], ["Webhooks & watches", "/docs/webhooks"], ["Hosted checkout", "/docs/checkout"], ["Signed receipts", "/docs/receipts"], ["Library (npm)", "/docs/library"], ["Chains & tokens", "/docs/chains"], ["Chain directory", "/chains"]] },
   { title: "Operate", items: [["Self-hosting", "/docs/self-hosting"], ["Security & limits", "/docs/security"]] },
   { title: "Recipes", items: [["Idempotent fulfillment", "/docs/idempotent-order-fulfillment"], ["Checkout link + polling", "/docs/checkout-link-and-polling"], ["Node / TypeScript backend", "/docs/node-typescript-backend"], ["Python backend", "/docs/verify-usdc-payment-python"], ["Next.js on Base", "/docs/accept-usdc-nextjs-base"], ["Digital downloads (Workers)", "/docs/cloudflare-workers-usdc-paywall"], ["Telegram bot", "/docs/telegram-bot-usdc-payments"], ["Detect incoming payments", "/docs/detect-incoming-usdc-payments"], ["How verification works", "/docs/how-to-verify-usdc-payment"]] },
 ];
@@ -37,7 +37,7 @@ function footer() {
   const col = (t, links) => `<div><h4>${t}</h4>${links.map(([l, h]) => `<a href="${h}"${/^https?:/.test(h) ? ' rel="noopener"' : ""}>${l}</a>`).join("")}</div>`;
   return `<footer class="bottom"><div class="foot">
 <div class="brand"><a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-f")}<span>PaidOnChain</span></a><p>Verify stablecoin payments on every major chain. Non-custodial, open source, zero runtime dependencies.</p></div>
-${col("Product", [["Overview", "/"], ["Chains", "/chains"], ["Playground", "/playground"], ["Pricing", "/pricing"], ["Compare", "/compare"], ["Changelog", "/changelog"]])}
+${col("Product", [["Overview", "/"], ["Chains", "/chains"], ["Playground", "/playground"], ["Checkout builder", "/checkout/builder"], ["Pricing", "/pricing"], ["Compare", "/compare"], ["Changelog", "/changelog"]])}
 ${col("Developers", [["Docs", "/docs"], ["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Self-hosting", "/docs/self-hosting"], ["OpenAPI spec", "/openapi.json"], ["Use cases", "/use-cases/saas"], ["npm package", NPM]])}
 ${col("Trust", [["Status", "/status"], ["Security & limits", "/docs/security"], ["FAQ", "/faq"], ["Privacy", "/legal/privacy"], ["Terms", "/legal/terms"], ["Licenses", "/legal/license"], ["Third-party notices", "/legal/third-party"]])}
 ${col("Community", [["GitHub", GITHUB], ["Issues", GITHUB + "/issues"], ["Roadmap", "/roadmap"], ["Contact", "/contact"]])}
@@ -48,7 +48,7 @@ ${col("Community", [["GitHub", GITHUB], ["Issues", GITHUB + "/issues"], ["Roadma
 // no string inside can close the element.
 const ldJson = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 
-export function layout({ title, desc, path, body, noindex = false, jsonld = null }) {
+export function layout({ title, desc, path, body, noindex = false, jsonld = null, bare = false }) {
   const full = path === "/" ? title : `${title} · PaidOnChain`;
   return `<!DOCTYPE html><html lang="en" class="no-js"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(full)}</title><meta name="description" content="${esc(desc)}">
@@ -63,9 +63,9 @@ export function layout({ title, desc, path, body, noindex = false, jsonld = null
 <script src="${ASSETS.theme}"></script>
 <link rel="stylesheet" href="${ASSETS.css}">
 </head><body>
-${header(path)}
-<main id="content">${body}</main>
-${footer()}
+${bare ? `<header class="bare-top"><a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-b")}<span>PaidOnChain</span></a></header>` : header(path)}
+<main id="content"${bare ? ' class="bare"' : ""}>${body}</main>
+${bare ? `<footer class="bare-foot"><p>Non-custodial: you pay the merchant's address directly. PaidOnChain only reads the blockchain. <a href="/legal/terms">Terms</a> · <a href="/legal/privacy">Privacy</a></p></footer>` : footer()}
 <script src="${ASSETS.app}" defer></script>
 </body></html>`;
 }

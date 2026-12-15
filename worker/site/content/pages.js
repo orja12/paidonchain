@@ -255,15 +255,13 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Shipped
 
-- **Hosted API (December 2026):** signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
+- **Hosted API (December 2026):** hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
 - **v0.3:** 24 EVM networks, Solana, Tron and Bitcoin; USDC, USDT, EURC, DAI and native coins; bridged-token opt-in; testnets; chain directory
 - **v0.2:** Ed25519-signed receipts (hosted key \`poc-2026-12\`), RPC failover and timeouts, finality options, TypeScript types, new docs site
 
 ## Now
 
-- Hosted, non-custodial checkout pages and an embeddable button
 - Merchant console: keys, usage, history, webhooks, exports
-- Printable receipts that pair the PDF-ready page with the signed JSON
 
 ## Next
 
@@ -296,6 +294,13 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - Ed25519-signed webhooks (\`payment.detected\`, \`confirmed\`, \`finalized\`, \`overpaid\`, \`underpaid\`, \`failed\`, \`expired\`), verified with the public JWKS, no shared secret
 - Retries with back-off (7 attempts), delivery log, replay, auto-disable after 15 consecutive failures, \`GET /v1/events\` for polling
 - Plan limits enforced in one place; Free: 3 endpoints, 25 active watches
+
+**Hosted API: checkout (beta)**
+- \`POST /v1/checkouts\`: hosted, non-custodial payment pages at \`/pay/chk_…\` with QR codes, wallet links, a countdown and automatic payment detection on EVM chains and Tron (unique amounts)
+- Embeddable button (\`/widget.js\`) and a no-code [checkout builder](/checkout/builder)
+- Printable receipts with in-browser signature checks and signed JSON download
+- Renewal links for subscriptions: \`renew_every_days\` creates the next checkout and sends \`checkout.renewal_due\`
+- Events \`checkout.paid\`, \`checkout.expired\`, \`checkout.renewal_due\`
 
 **Library (next npm release, 0.4.0)**
 - \`verifyWebhook\`, \`signWebhook\`, \`parseSignatureHeader\`
