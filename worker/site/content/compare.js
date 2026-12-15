@@ -51,11 +51,12 @@ export const COMPETITORS = {
   note: "The trade-off is deliberate. Daimo Pay routes swaps and bridges so a buyer can pay from almost any token. PaidOnChain does not route funds at all: it verifies the transfer the buyer actually made, to your own address, which keeps the core non-custodial and the library free of dependencies. The cost of that choice is that buyers need a supported token on a supported chain." },
   payram: { name: "PayRam", them: {
     model: "Self-hosted crypto payment gateway: software you install and run on your own server", custody: "Non-custodial (runs on your infrastructure)",
-    pricing: "Not confirmed from a primary source: PayRam's pricing page could not be reached on 15 December 2026. PayRam's own articles describe 0% processing fees for self-hosting, with optional paid services; third-party directory listings show 0.5% per transaction. Ask PayRam before relying on either.",
+    pricing: "Per PayRam's own articles: 0% core processing fee when self-hosted (you pay your server and network fees), with fees only for optional PayFi services such as fund orchestration and automated sweeping. Third-party directory listings show 0.5% per transaction. PayRam's pricing page could not be reached on 15 December 2026, so confirm current terms with PayRam.",
     chains: "USDT/USDC on EVM chains and Tron, plus other crypto (per PayRam)", receipts: "Self-hosted dashboard and webhooks", selfHost: "Yes: required (your server)", signup: "Self-hosted installation",
-  }, sources: [["PayRam on GitHub", "https://github.com/payram"], ["PayRam: fees for self-hosted payments (PayRam article)", "https://payram.com/blog/understanding-self-hosted-cryptocurrency-payment-processors"], ["SourceForge listing (third-party, 0.5%)", "https://www.sourceforge.net/software/product/PayRam"]],
+  }, sources: [["PayRam on GitHub", "https://github.com/payram"], ["PayRam installer scripts (MIT)", "https://github.com/PayRam/payram-scripts"], ["PayRam Docker image", "https://hub.docker.com/r/payramapp/payram"], ["PayRam: what is PayRam (0% core processing fees)", "https://payram.com/blog/what-is-payram"], ["PayRam: self-hosted vs third-party gateways (optional PayFi fees)", "https://www.payram.com/blog/self-hosted-vs-third-party-crypto-payment-gateways"], ["SourceForge listing (third-party, 0.5%)", "https://www.sourceforge.net/software/product/PayRam"]],
   chooseThem: "you want a full gateway on your own server, with its own dashboard and wallet management, and are happy to operate that server.",
-  chooseUs: "you want verification, signed webhooks and hosted checkout without running a server, or a zero-dependency library inside the backend you already have." },
+  chooseUs: "you want verification, signed webhooks and hosted checkout without running a server, or a zero-dependency library inside the backend you already have.",
+  note: "Source availability, checked 15 December 2026: PayRam's installer scripts are published under the MIT license, and the installer pulls a pre-built Docker image (payramapp/payram) that runs the gateway. We did not find the gateway's own source code or a license for it in PayRam's public GitHub repositories, on Docker Hub or on PayRam's site, and PayRam's pages describe the software as free to use rather than open source. If you need to audit or fork the gateway itself, ask PayRam about source access." },
   "request-network": { name: "Request Network", them: {
     model: "Payment-request protocol and API; Request Finance invoicing app", custody: "Non-custodial", pricing: "Protocol fee paid by the payer by default; rate exposed in API responses; capped for large stablecoin payments",
     chains: "Multiple EVM chains", receipts: "On-chain payment references", selfHost: "Protocol is open", signup: "API key",
@@ -125,7 +126,7 @@ export const USE_CASES = {
 
 Agents and scripts can't fill in card forms or pass KYC, but they can hold a wallet. PaidOnChain gives them a machine-friendly way to pay for what they use.
 
-- **HTTP 402 flow:** your API answers \`402 Payment Required\` with a price and address; the agent pays and retries with \`x-payment: <chain>:<tx>\`. See the [pay-per-request recipe](/docs/agents-pay-per-request), with server code you can paste.
+- **HTTP 402 flow:** your API answers \`402 Payment Required\` with a price and address; the agent pays and retries with \`x-payment: <chain>:<tx>\`. See the [pay-per-request recipe](/docs/agents-pay-per-request), with server code you can paste, and [how it relates to x402](/docs/agents-pay-per-request#paidonchain-and-x402).
 - **One transaction, one request:** \`claim: true\` makes reuse impossible, atomically, without your own database.
 - **Instant keys:** \`POST /v1/keys\` returns an API key immediately. No sign-up form, no KYC.
 - **Receipts agents can keep:** every paid call can return an Ed25519-signed receipt that anyone can verify offline against the public keys.

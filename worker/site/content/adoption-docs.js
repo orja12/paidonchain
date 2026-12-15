@@ -11,7 +11,7 @@ Charge per API call in stablecoins, with no accounts, cards or KYC on either sid
 
 This suits AI agents and scripts: an agent can get an API key with one \`POST /v1/keys\` call (no sign-up form), pay from its own wallet, and keep Ed25519 receipts it can verify offline. Point agent tooling at [/llms.txt](/llms.txt) and [/openapi.json](/openapi.json).
 
-> This is a simple 402 pattern built on PaidOnChain's verification API. It is not an implementation of any particular 402 payment specification.
+> This is a simple 402 pattern built on PaidOnChain's verification API. It is not an implementation of any particular 402 payment specification. For how it relates to x402, see [below](#paidonchain-and-x402).
 
 ## Server: one function for Express, Hono, Workers or Next.js
 
@@ -84,6 +84,29 @@ if (r.status === 402) {
 - **Latency:** set \`min_confirmations\` to match the value per call. For tiny amounts, 1 confirmation on an L2 is a reasonable trade-off; use the chain default for larger ones.
 - **Bigger purchases:** prepaid balances (pay once, spend over many calls) are easier on the payer than paying per call. Track credit in your own database and use the [watcher](/docs/webhooks) to top it up.
 - **Receipts:** keep \`x-payment-receipt\`; anyone can [verify it offline](/docs/receipts).
+
+## PaidOnChain and x402
+
+[x402](https://www.x402.org/) is an open protocol for payments over HTTP 402, now governed by the x402 Foundation at the Linux Foundation. In x402 V2 the server answers \`402\` with a \`PAYMENT-REQUIRED\` header (base64 JSON listing accepted payment options, networks in CAIP-2 form such as \`eip155:8453\`), the client retries with a \`PAYMENT-SIGNATURE\` header carrying a **signed payment authorization** (for EVM's \`exact\` scheme, an EIP-3009 transfer authorization), a facilitator verifies and settles it on-chain, and the server returns \`PAYMENT-RESPONSE\` with the settlement details. V2 replaced the earlier \`X-PAYMENT\` headers.
+
+The flow on this page works differently: the client **broadcasts the transfer itself** and sends the transaction hash, and your server verifies a transaction that is already on-chain. There is no facilitator and no signed authorization.
+
+| | x402 V2 | PaidOnChain tx-hash 402 |
+|---|---|---|
+| What the client sends | Signed authorization (\`PAYMENT-SIGNATURE\`) | Hash of a transfer it already made (\`x-payment\`) |
+| Who puts it on-chain | Facilitator (settle step) | The payer's own wallet or exchange |
+| Payer needs gas | No, on schemes such as EIP-3009 | Yes, as for any transfer |
+| Tokens and chains | Those the scheme and facilitator support | Any supported chain: 24 EVM networks, Solana, Tron, Bitcoin; USDC, USDT, EURC, DAI, native coins |
+| Latency | Settlement within the request | Waits for the confirmations you choose (\`PENDING\` until then) |
+| Proof you keep | \`PAYMENT-RESPONSE\` settlement details | Ed25519-signed receipt, verifiable offline; \`claim: true\` makes each tx pay once |
+
+**When to use which**
+
+- **x402** when your callers are agents with x402 clients and you want per-call micropayments settled inside the request, without the payer holding gas.
+- **PaidOnChain's flow** when payers use ordinary wallets or exchanges, pay in USDT on Tron, on Bitcoin or on a chain no x402 facilitator covers, pay larger amounts where you want finality rules, or need a signed receipt per order.
+- **Both together:** advertise x402 in \`PAYMENT-REQUIRED\` and also accept \`x-payment: <chain>:<tx>\` as a fallback for clients that can only send a plain transfer. You can also pass the settlement transaction hash from \`PAYMENT-RESPONSE\` to \`POST /v1/verify\` with \`claim: true\` to check it independently against the chain, record it once per order and get a signed receipt.
+
+PaidOnChain does not implement x402 and is not affiliated with the x402 Foundation. Sources: [x402 V2 specification](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md), [x402 V2 announcement](https://www.x402.org/writing/x402-v2-launch), [Linux Foundation: x402 Foundation launch](https://www.linuxfoundation.org/press/linux-foundation-announces-operational-launch-of-x402-foundation-to-standardize-internet-native-payments-for-ai-agents-and-applications).
 ` },
 { path: "/docs/bot-payment-gating", title: "Telegram & Discord paid access", desc: "Sell Telegram group access or Discord roles for stablecoins: a hosted checkout per member, a signed webhook grants access, renewals for monthly memberships.", body: `
 # Paid access for Telegram and Discord communities

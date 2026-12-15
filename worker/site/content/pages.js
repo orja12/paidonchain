@@ -332,6 +332,9 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - Recipes: [pay-per-request APIs and AI agents (HTTP 402)](/docs/agents-pay-per-request), [Telegram and Discord paid access](/docs/bot-payment-gating), [Shopify and WooCommerce](/docs/ecommerce-shopify-woocommerce)
 - Pricing: who PaidOnChain is (and is not) for; paid plans described as flat monthly prices with included caps
 - Comparisons: PayRam added (pricing marked as not confirmed from a primary source); Daimo Pay trade-off explained
+- PayRam comparison: fee wording from PayRam's own pages (0% core processing fee when self-hosted, optional PayFi service fees) and a note on source availability (MIT installer scripts; gateway shipped as a pre-built Docker image)
+- [HTTP 402 recipe](/docs/agents-pay-per-request#paidonchain-and-x402): how the tx-hash flow relates to x402 V2 and when to use each or both
+- [Chains & tokens](/docs/chains): public RPCs are not for high-volume production; Solana 1.0 retired the "mainnet beta" label (the RPC hostname is unchanged)
 
 **Library (next npm release, 0.4.0)**
 - \`verifyWebhook\`, \`signWebhook\`, \`parseSignatureHeader\`
