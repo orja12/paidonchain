@@ -13,10 +13,13 @@ export async function probe(family, url) {
   } catch { return { ok: false }; } finally { clearTimeout(timer); }
 }
 export async function check(el) {
-  const rpcs = JSON.parse(el.dataset.rpcs), dot = el.querySelector(".dot"), txt = el.querySelector(".txt");
+  // some endpoints refuse browser origins by design; they are server-side fallbacks and are not probed here
+  const serverOnly = JSON.parse(el.dataset.serverOnly || "[]");
+  const rpcs = JSON.parse(el.dataset.rpcs).filter(u => !serverOnly.includes(u)), dot = el.querySelector(".dot"), txt = el.querySelector(".txt");
   dot.className = "dot wait"; txt.textContent = "Checking…";
   const res = await Promise.all(rpcs.map(u => probe(el.dataset.family, u)));
   const up = res.filter(r => r.ok), best = up.length ? Math.min(...up.map(r => r.ms)) : null;
+  const extra = serverOnly.length ? ` · ${serverOnly.length} server-side fallback` : "";
   dot.className = "dot " + (up.length === rpcs.length ? "ok" : up.length ? "warn" : "bad");
-  txt.textContent = up.length ? `${up.length}/${rpcs.length} RPCs up · fastest ${best} ms` : `0/${rpcs.length} RPCs reachable from your browser`;
+  txt.textContent = (up.length ? `${up.length}/${rpcs.length} RPCs up · fastest ${best} ms` : `0/${rpcs.length} RPCs reachable from your browser`) + extra;
 }

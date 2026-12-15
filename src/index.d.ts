@@ -16,6 +16,8 @@ export interface RegistryChain {
   native: { symbol: string; decimals: number };
   confirmations: number; finality?: Finality; finalityNote?: string; defaultToken?: string;
   rpcs: string[]; explorer: string; tokens: Record<string, TokenInfo>;
+  /** Endpoints that refuse browser origins; used as server-side fallbacks only. */
+  serverOnlyRpcs?: string[];
 }
 export interface ChainInfo extends RegistryChain {
   key: string;

@@ -6,7 +6,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const row = (id, name, help) => `<li class="st-row" id="${id}"><div><b>${name}</b><small>${help}</small></div><p class="st-val"><span class="dot wait"></span><span class="txt">Checking…</span></p></li>`;
 
 export function statusPage() {
-  const rpcRows = Object.entries(REGISTRY).map(([k, c]) => `<li class="st-row"><div><b><a href="/chains/${k}">${esc(c.name)}</a></b><small>${c.rpcs.length} public RPC${c.rpcs.length > 1 ? "s" : ""}${c.testnet ? " · testnet" : ""}</small></div><p class="rpc-health st-val" data-chain="${k}" data-family="${c.family}" data-rpcs="${esc(JSON.stringify(c.rpcs))}"><span class="dot"></span><span class="txt">Waiting…</span></p></li>`).join("\n");
+  const rpcRows = Object.entries(REGISTRY).map(([k, c]) => `<li class="st-row"><div><b><a href="/chains/${k}">${esc(c.name)}</a></b><small>${c.rpcs.length} public RPC${c.rpcs.length > 1 ? "s" : ""}${c.testnet ? " · testnet" : ""}</small></div><p class="rpc-health st-val" data-chain="${k}" data-family="${c.family}" data-rpcs="${esc(JSON.stringify(c.rpcs))}" data-server-only="${esc(JSON.stringify(c.serverOnlyRpcs || []))}"><span class="dot"></span><span class="txt">Waiting…</span></p></li>`).join("\n");
   return `<section class="page-head"><div class="wrap">
 <span class="eyebrow"><span class="pill live">Live checks</span> Run from your browser</span>
 <h1>Status</h1>

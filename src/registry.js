@@ -99,6 +99,9 @@ export const REGISTRY = {
   // ---------- Non-EVM ----------
   solana: { family: "solana", name: "Solana", native: { symbol: "SOL", decimals: 9 }, finality: "finalized", finalityNote: "Commitment levels: confirmed (~1s) or finalized (~13s, default).",
     rpcs: ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"], explorer: "https://solscan.io/tx/",
+    // api.mainnet-beta refuses requests from browser origins (HTTP 403); it is a server-side fallback only.
+    // Checked 2026-12-15: no free, CORS-enabled alternative was found (drpc needs a paid plan for Solana, Ankr needs a key).
+    serverOnlyRpcs: ["https://api.mainnet-beta.solana.com"],
     tokens: { USDC: { address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6, kind: "native", issuer: "Circle" },
       USDT: { address: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", decimals: 6, kind: "native", issuer: "Tether" },
       EURC: { address: "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", decimals: 6, kind: "native", issuer: "Circle" } } },

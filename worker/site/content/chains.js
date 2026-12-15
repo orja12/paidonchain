@@ -39,7 +39,7 @@ ${Object.keys(c.tokens).length ? `| Token | Address | Decimals | Status | Issuer
 |---|---|---|---|---|
 ${Object.entries(c.tokens).map(([s, t]) => tokenLine(s, t)).join("\n")}` : `Native ${c.native.symbol} only (${c.native.decimals} decimals).`}
 
-Default RPCs, in failover order: ${c.rpcs.map(u => `\`${u}\``).join(", ")}.`).join("\n\n")}
+Default RPCs, in failover order: ${c.rpcs.map(u => `\`${u}\`` + ((c.serverOnlyRpcs || []).includes(u) ? " (server-side only: refuses browser requests)" : "")).join(", ")}.`).join("\n\n")}
 
 ## Testnets (sandbox)
 
@@ -70,7 +70,7 @@ export function chainsDirectory() {
 <header><span class="dotc fam-${c.family}"></span><h3><a href="/chains/${k}">${esc(c.name)}</a></h3>${c.testnet ? '<span class="pill">Testnet</span>' : '<span class="pill live">Live</span>'}</header>
 <dl><div><dt>chain</dt><dd><code>${k}</code></dd></div><div><dt>${c.id ? "Chain id" : "Family"}</dt><dd>${c.id ?? FAMILY[c.family]}</dd></div><div><dt>Confirmations</dt><dd>${c.family === "solana" ? "finalized" : c.confirmations}</dd></div></dl>
 <p class="toks">${toks.map(([s, t]) => `<span class="tok ${t.kind}" title="${esc(t.kind === "native" ? "Issued natively by " + t.issuer : t.note || "Bridged")}">${esc(s)}</span>`).join("")}${c.family !== "tron" ? `<span class="tok coin">${esc(c.native.symbol)}</span>` : ""}</p>
-<p class="rpc-health" data-chain="${k}" data-family="${c.family}" data-rpcs="${esc(JSON.stringify(c.rpcs))}"><span class="dot"></span><span class="txt">RPC health: not checked</span></p>
+<p class="rpc-health" data-chain="${k}" data-family="${c.family}" data-rpcs="${esc(JSON.stringify(c.rpcs))}" data-server-only="${esc(JSON.stringify(c.serverOnlyRpcs || []))}"><span class="dot"></span><span class="txt">RPC health: not checked</span></p>
 </article>`;
   }).join("\n");
   const n = mainnets().length;
