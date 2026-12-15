@@ -57,6 +57,10 @@ Each chain has a default confirmation count (above). You can raise it with \`min
 
 Public endpoints are rate-limited. Pass \`rpc\` (a URL or a failover list) in the library. When self-hosting the Worker, set \`RPC_<CHAIN>\` environment variables (e.g. \`RPC_ETHEREUM\`, \`RPC_BASE_SEPOLIA\`), comma-separated; they are tried before the defaults.
 
+Public RPCs are meant for development and light traffic, not high-volume production. Solana's own documentation says its public endpoints "are not intended for production applications" and rate-limits them per IP ([Solana clusters](https://solana.com/docs/references/clusters)). Use a dedicated provider for production volume.
+
+**Solana naming:** with Solana 1.0 (November 2026), the network dropped the "mainnet beta" label and is now simply Solana mainnet ([announcement](https://solana.com/news/solana-1-0-dropping-beta-and-what-comes-next)). The endpoint \`api.mainnet-beta.solana.com\` keeps its historical hostname and still works as a server-side fallback; PaidOnChain's \`solana\` chain is that same mainnet.
+
 ## Not supported
 
 ${NOT_SUPPORTED.map(n => `- **${n.name}:** ${n.reason}`).join("\n")}
