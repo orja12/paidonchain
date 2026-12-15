@@ -92,12 +92,17 @@ test("repo hygiene: no private keys, secrets or out-of-scope references", () => 
     [/\bpoc_[0-9a-f]{48}\b/, "API key"], [/\b(sk|pk)_(live|test)_[A-Za-z0-9]{10,}/, "secret token"],
     [new RegExp("ni" + "rium", "i"), "third-party project reference"], [new RegExp("\\b(Clau" + "de|Anthr" + "opic)\\b|documented exp" + "eriment|by an A" + "I\\b"), "authorship attribution (product voice only)"], [new RegExp("fault" + "line", "i"), "unrelated project reference"],
   ];
+  // The one permitted third-party mention: this exact credit line, in these two files only.
+  const CREDIT = "Signed receipts were proposed by Giovanny Amador (Ni" + "rium) in [#1](https://github.com/orja12/paidonchain/issues/1).";
+  const CREDIT_FILES = ["README.md", join("worker", "site", "content", "docs.js")];
   for (const f of files(root)) {
     if (f.endsWith("test/site.test.js")) continue;
-    const t = readFileSync(f, "utf8");
+    let t = readFileSync(f, "utf8");
+    if (CREDIT_FILES.some(c => f === join(root, c))) t = t.split(CREDIT).join("");
     for (const [re, what] of forbidden) if (re.test(t)) hits.push(`${f.slice(root.length)}: ${what}`);
   }
   assert.deepEqual(hits, []);
+  for (const c of CREDIT_FILES) assert.equal(readFileSync(join(root, c), "utf8").split(CREDIT).length - 1, 1, c + " carries the receipts credit line exactly once");
   const gi = readFileSync(join(root, ".gitignore"), "utf8");
   assert.match(gi, /\.jwk/, ".gitignore excludes generated key files");
 });

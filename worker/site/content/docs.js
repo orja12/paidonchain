@@ -223,6 +223,8 @@ Pass an \`order_id\` to \`/v1/verify\` and the response also contains a **receip
 > [!WARNING]
 > A receipt is evidence, not a lock. It records what was answered. It does **not** stop the same transaction being claimed for a second order. Your app must still refuse a tx it has already accepted ([idempotent fulfillment](/docs/idempotent-order-fulfillment)).
 
+Signed receipts were proposed by Giovanny Amador (Nirium) in [#1](https://github.com/orja12/paidonchain/issues/1).
+
 ## What it's good for
 
 - **Audits and disputes:** "on 2026-12-14 at 21:00 UTC, the verifier confirmed tx 0xab… paid 19 USDC to us for order 1042."

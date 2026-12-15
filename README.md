@@ -67,6 +67,8 @@ Pass the **raw** body string exactly as received. See [Webhooks](https://paidonc
 
 A receipt is evidence of what was verified. It is **not** a lock: your app must still refuse a transaction it has already accepted (unique `(chain, tx)` in your database). See [Signed receipts](https://paidonchain.alrudaini-omar.workers.dev/docs/receipts) and [Idempotent fulfillment](https://paidonchain.alrudaini-omar.workers.dev/docs/idempotent-order-fulfillment).
 
+Signed receipts were proposed by Giovanny Amador (Nirium) in [#1](https://github.com/orja12/paidonchain/issues/1).
+
 ## Self-hosting
 
 Deploy the same Worker to your own Cloudflare account. Receipt signing is off until you set a key:
