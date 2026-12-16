@@ -375,6 +375,8 @@ if (!res.valid) throw new Error("receipt rejected: " + res.reason);
 
 ## Journal and statements
 
+Check a month without writing code: drop the \`GET /v1/statements/YYYY-MM?receipts=1\` response into the [playground's statement & receipt-chain verifier](/playground#audit). It runs in your browser and shows the first receipt where the chain breaks.
+
 Every receipt your account is issued (verifications with an \`order_id\`, watches, checkouts) is kept in order in your **journal**: \`seq\` counts up from 1 and \`prev\` is the hash of the receipt before it. A receipt's hash is SHA-256 over its signing bytes, a newline and its \`sig\` (\`receiptHash()\` in the library).
 
 \`\`\`bash

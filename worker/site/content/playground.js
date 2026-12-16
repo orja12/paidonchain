@@ -17,7 +17,7 @@ export function playground() {
   return `<section class="page-head"><div class="wrap">
 <span class="eyebrow"><span class="pill live">Runs in your browser</span> No API key needed</span>
 <h1>Playground</h1>
-<p class="lead">Verify a real stablecoin transfer on any supported chain, then check a signed receipt. The verifier runs the same open-source library against public RPC endpoints; receipts are checked with Web Crypto in your browser.</p>
+<p class="lead">Verify a real stablecoin transfer on any supported chain, check a signed receipt, then audit a whole month of receipts against its signed statement. The verifier runs the same open-source library against public RPC endpoints; receipts are checked with Web Crypto in your browser.</p>
 </div></section>
 <div class="wrap">
 <div class="pg">
@@ -76,6 +76,27 @@ export function playground() {
 <div class="out" aria-live="polite"><div class="bar"><span class="dot" id="r-dot"></span><span id="r-status">No result yet</span></div><pre id="r-out"></pre></div>
 </section>
 </div>
+
+<section class="panel audit" id="audit" aria-labelledby="a-h">
+<h2 id="a-h"><span class="num">3</span>Verify a receipt chain or monthly statement</h2>
+<p class="hint">Every hosted receipt (version 2) points at the one before it, and each month gets a signed statement with a Merkle root over its receipts. Paste or drop a statement, receipts, or both: signatures, order, completeness and the root are checked in your browser. Nothing is uploaded.</p>
+<form class="f" id="af" novalidate>
+<div class="field">
+<div class="field-head"><label for="a-input">Statement and/or receipts</label><button class="btn sm" type="button" id="a-upload">Upload file</button><input type="file" id="a-file" accept=".json,.jsonl,.ndjson,.txt,application/json" hidden></div>
+<div class="drop" id="a-drop"><textarea id="a-input" spellcheck="false" aria-describedby="a-drop-hint" placeholder='GET /v1/statements/2026-12?receipts=1 response, a statement, GET /v1/journal output, a JSON array of receipts, or one receipt per line'></textarea><div class="drop-cue" aria-hidden="true">Drop the statement or receipts file</div></div>
+<p class="field-hint" id="a-drop-hint">Download <code>GET /v1/statements/YYYY-MM?receipts=1</code> with your API key and drop the file here. Up to 5,000 receipts.</p>
+</div>
+<div class="acts"><button class="btn primary" type="submit">Verify</button><button class="btn" type="button" id="a-demo">Generate a demo month</button><button class="btn" type="button" id="a-tamper">Tamper with one amount</button></div>
+<details class="more" id="a-more"><summary>Custom key <small class="more-set" id="a-more-set"></small></summary>
+<p class="pg-note">Leave it empty to use PaidOnChain's published keys. Paste a JWK or JWKS to check documents from another issuer, or fully offline.</p>
+<label><span>Public key: JWK or JWKS</span><textarea id="a-key" class="short" spellcheck="false" placeholder='{"keys":[{"kty":"OKP","crv":"Ed25519","x":"…","kid":"…"}]}'></textarea></label>
+</details>
+</form>
+<p class="demo" id="a-demo-note" hidden>Demo: these receipts, the statement and the key were generated just now in your browser with a throwaway key. They are not issued by PaidOnChain.</p>
+<div class="out" aria-live="polite"><div class="bar"><span class="dot" id="a-dot"></span><span id="a-status">No result yet</span></div>
+<ol class="chainstrip" id="a-chain" aria-label="Receipts in order" hidden></ol>
+<pre id="a-out"></pre></div>
+</section>
 
 <div class="callout"><strong>Good to know</strong><p>Public RPCs are rate-limited. If you see an <code>RPC_*</code> error, wait a moment and try again. Demo data is a real, recent USDC transfer picked from the chain; it's not a payment to PaidOnChain. In production, run verification on your server and follow the <a href="/docs/idempotent-order-fulfillment">idempotent fulfillment</a> pattern.</p></div>
 </div>

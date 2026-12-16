@@ -1,5 +1,6 @@
 // Playground: in-browser verification on any registry chain (public RPCs), optional hosted API, offline receipt verifier.
-import { verifyPayment, checkVerifyReceipt, signReceipt, publicJwkFrom, REGISTRY, TRANSFER_TOPIC, fromUnits, tronHexToAddress } from "/lib/paidonchain.js";
+import { verifyPayment, checkVerifyReceipt, signReceipt, publicJwkFrom, REGISTRY, TRANSFER_TOPIC, fromUnits, tronHexToAddress, checkStatement, verifyReceiptChain, receiptHash, merkleRoot, signStatement } from "/lib/paidonchain.js";
+import { extractAudit, runAudit, demoAudit, MAX_AUDIT_BYTES } from "./audit.js";
 import { parseTxInput } from "./txlink.js";
 import { extractReceipt, parsePlaygroundParams, shareQuery, withoutSecrets, MAX_RECEIPT_BYTES } from "./pgshare.js";
 const $ = id => document.getElementById(id);
@@ -310,3 +311,87 @@ $("r-tamper").addEventListener("click", () => {
   const extra = (ignored.length ? " Ignored invalid " + ignored.join(", ") + "." : "") + (p.hadSecret ? " API keys are never read from links; it was removed from the address bar." : "");
   show("v", ignored.length || p.hadSecret ? "bad" : "", "Pre-filled from the link. Check the details and press Verify." + extra);
 })();
+
+// ---------------------------------------------------------------- 3. receipt chain & monthly statement
+const AUDIT_LIB = { checkStatement, verifyReceiptChain, checkVerifyReceipt, receiptHash, merkleRoot, signStatement, signReceipt, publicJwkFrom };
+const STRIP_MAX = 120;
+let auditDemoKey = "";
+function auditSets() { $("a-more-set").textContent = $("a-key").value.trim() ? "· custom key" : ""; }
+$("a-key").addEventListener("input", auditSets);
+function drawChain(rows) {
+  const ol = $("a-chain"); ol.textContent = "";
+  ol.hidden = !rows.length;
+  for (const r of rows.slice(0, STRIP_MAX)) {
+    const li = document.createElement("li"); li.className = r.status;
+    const b = document.createElement("span"); b.className = "lk"; b.textContent = r.seq == null ? "?" : "#" + r.seq;
+    b.title = [r.order_id && "order " + r.order_id, r.paid && r.paid + " " + (r.token || ""), r.chain, r.status].filter(Boolean).join(" · ");
+    li.append(b); ol.append(li);
+  }
+  if (rows.length > STRIP_MAX) { const li = document.createElement("li"); li.className = "more"; li.textContent = "+ " + (rows.length - STRIP_MAX) + " more"; ol.append(li); }
+}
+async function auditKeys() {
+  if ($("a-key").value.trim()) {
+    try { return { keyOpt: parseKeys($("a-key").value), source: "the key under Custom key" }; }
+    catch { openPanel("a-more", "a-key"); throw new Error("Public key is not valid JSON"); }
+  }
+  const res = await fetch("/.well-known/paidonchain-keys.json");
+  if (!res.ok) throw new Error("Couldn't load PaidOnChain's published keys (HTTP " + res.status + "). Paste a key under Custom key to check offline.");
+  const j = await res.json();
+  if (!j.keys || !j.keys.length) throw new Error("No published keys on this deployment. Paste the issuer's key under Custom key.");
+  return { keyOpt: { keys: j }, source: "PaidOnChain's published keys" };
+}
+async function verifyAudit(note = "") {
+  const pre = note ? note + " " : "";
+  const found = extractAudit($("a-input").value);
+  if (found.error) { drawChain([]); return show("a", "bad", pre + found.error); }
+  let k;
+  show("a", "wait", "Checking…");
+  try { k = await auditKeys(); } catch (err) { drawChain([]); return show("a", "bad", String(err.message)); }
+  const r = await runAudit(found, k.keyOpt, AUDIT_LIB);
+  drawChain(r.rows);
+  const what = r.mode === "chain" ? `${r.rows.length} receipt${r.rows.length === 1 ? "" : "s"}` : r.mode === "statement" ? "statement" : `statement for ${r.summary.period} and its ${r.rows.length} receipts`;
+  const out = { valid: r.valid, ...(r.valid ? {} : { reason: r.reason, ...(r.failedIndex >= 0 ? { first_bad_receipt: { position: r.failedIndex + 1, seq: r.rows[r.failedIndex].seq } } : {}) }), checked: r.mode, ...r.summary, keys: k.source };
+  if (r.valid) {
+    const extra = r.mode === "statement" ? " Signature valid. Add the receipts (?receipts=1) to check the chain and the Merkle root too." : r.mode === "chain" ? " Signatures valid and unbroken. Add the month's statement to check completeness." : " Signatures, order, completeness and the Merkle root all match.";
+    show("a", "ok", pre + `Valid: ${what}.` + extra, out);
+  } else {
+    const where = r.failedIndex >= 0 ? ` at receipt #${r.rows[r.failedIndex].seq ?? r.failedIndex + 1}` : "";
+    const hintKey = r.reason === "UNKNOWN_KID" && !$("a-key").value.trim() ? " If these were issued elsewhere, paste that issuer's key under Custom key." : "";
+    show("a", "bad", pre + `Invalid${where}: ${r.explanation} (${r.reason}).` + hintKey, out);
+  }
+}
+$("af").addEventListener("submit", e => { e.preventDefault(); verifyAudit(); });
+async function loadAuditFile(file) {
+  if (!file) return;
+  if (file.size > MAX_AUDIT_BYTES) return show("a", "bad", `That file is larger than ${Math.round(MAX_AUDIT_BYTES / 1048576)} MB.`);
+  $("a-input").value = await file.text();
+  if (auditDemoKey && $("a-key").value === auditDemoKey) { $("a-key").value = ""; auditSets(); }
+  $("a-demo-note").hidden = true;
+  verifyAudit(`Loaded ${file.name}.`);
+}
+$("a-upload").addEventListener("click", () => $("a-file").click());
+$("a-file").addEventListener("change", e => { loadAuditFile(e.target.files[0]); e.target.value = ""; });
+const adrop = $("a-drop");
+adrop.addEventListener("dragenter", e => { if (hasFiles(e)) { e.preventDefault(); adrop.classList.add("dragging"); } });
+adrop.addEventListener("dragover", e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; adrop.classList.add("dragging"); } });
+adrop.addEventListener("dragleave", e => { if (!adrop.contains(e.relatedTarget)) adrop.classList.remove("dragging"); });
+adrop.addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); adrop.classList.remove("dragging"); loadAuditFile(e.dataTransfer.files[0]); });
+$("a-demo").addEventListener("click", async () => {
+  try {
+    show("a", "wait", "Signing a demo month in your browser…");
+    const d = await demoAudit(AUDIT_LIB, { n: 6 });
+    $("a-input").value = JSON.stringify({ statement: d.statement, receipts: d.receipts }, null, 2);
+    $("a-key").value = auditDemoKey = JSON.stringify(d.keys, null, 2);
+    $("a-demo-note").hidden = false; auditSets();
+    await verifyAudit("Demo month generated.");
+  } catch (err) { show("a", "bad", "Couldn't build the demo (this browser may lack Ed25519 in Web Crypto)", { message: String(err.message) }); }
+});
+$("a-tamper").addEventListener("click", () => {
+  const found = extractAudit($("a-input").value);
+  if (found.error || !found.receipts.length) return show("a", "bad", "Load receipts first (Generate a demo month), then tamper with one.");
+  const i = Math.min(2, found.receipts.length - 1), r = found.receipts[i];
+  r.payload.paid = String(r.payload.paid ?? "0").replace(/^\d+/, m => String(Number(m) + 100));
+  $("a-input").value = JSON.stringify(found.statement ? { statement: found.statement, receipts: found.receipts } : found.receipts, null, 2);
+  show("a", "", `Changed the amount inside receipt #${r.payload.seq ?? i + 1}. Press Verify to see where the chain breaks.`);
+  drawChain([]);
+});

@@ -308,6 +308,14 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
+## v0.5.1 (2026-12-16)
+
+**Packaging only (no API or behaviour changes)**
+- \`mcpName\` in \`package.json\` and a \`server.json\` so \`paidonchain-mcp\` can be listed in the official MCP Registry as \`io.github.orja12/paidonchain\`
+
+**Site**
+- Playground: a statement & receipt-chain verifier (panel 3) checks version 2 receipts, their hash chain and signed monthly statements in the browser, with a demo month and a tamper button ([try it](/playground#audit))
+
 ## v0.5.0 (2026-12-16, on npm)
 
 **Address watching, ordered events and risk signals (hosted)**

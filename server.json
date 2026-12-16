@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.orja12/paidonchain",
+  "title": "PaidOnChain",
+  "description": "Verify stablecoin payments on 27 chains, check signed receipts and meter agent spend. Non-custodial.",
+  "websiteUrl": "https://paidonchain.dev/docs/agents-pay-per-request",
+  "repository": {
+    "url": "https://github.com/orja12/paidonchain",
+    "source": "github"
+  },
+  "version": "0.5.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "paidonchain",
+      "version": "0.5.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "POC_API_KEY",
+          "description": "Optional PaidOnChain API key (create one free with POST https://paidonchain.dev/v1/keys). Enables create_checkout, top_up, meter_balance and hosted verification with receipts.",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "POC_API_URL",
+          "description": "Optional API origin for a self-hosted deployment (default https://paidonchain.dev).",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        }
+      ],
+      "runtimeHint": "npx"
+    }
+  ]
+}
