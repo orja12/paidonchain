@@ -10,6 +10,7 @@ import { Hooks } from "./hooks.js";
 import { Usage } from "./usage.js";
 import { Journal } from "./journal.js";
 import { Meters } from "./meters.js";
+import { Addresses, addressSpec } from "./addresses.js";
 
 const MAX_LIST = 100;
 
@@ -38,6 +39,8 @@ export class Ledger {
     this.hooks = new Hooks(this.ctx, this.env, this);   // watcher, events and webhooks for the same account
     this.usage = new Usage(this.ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
     this.meters = new Meters(this.ctx, this.env, this);       // prepaid balances for agents (top up once, debit per call)
+    this.addresses = new Addresses(this.ctx, this.env, this);   // server-side watching of the merchant's own addresses
+    this.hooks.addresses = this.addresses;
   }
 
   /** Delete everything this account stored (claims, watches, events, webhooks, checkouts, usage, billing). */
@@ -133,6 +136,13 @@ export class Ledger {
       case "/finality/schedule": out = await this.hooks.finality.schedule(body.spec, { original: body.original ?? null, receipt: body.receipt ?? null }); break;
       case "/finality/list": out = { rechecks: this.hooks.finality.list(q.get("limit"), q.get("status")) }; break;
       case "/finality/get": out = { recheck: this.hooks.finality.forTx(q.get("chain"), q.get("tx")) }; break;
+      case "/addresses/add": { const v = addressSpec(body.spec || {}, { hasAccountRpc: ch => this.addresses.accountRpc(ch).length > 0 }); out = v.error ? v : await this.addresses.add(v.spec, { issuer: body.issuer, account: body.account ?? null }); break; }
+      case "/addresses/list": out = { addresses: this.addresses.list(), settings: this.addresses.settingsOut() }; break;
+      case "/addresses/get": out = this.addresses.get(q.get("id")); break;
+      case "/addresses/delete": out = await this.addresses.remove(body.id); break;
+      case "/addresses/transfers": out = { transfers: this.addresses.transfers({ status: q.get("status"), address_id: q.get("address_id"), limit: q.get("limit") }) }; break;
+      case "/addresses/settings/get": out = { settings: this.addresses.settingsOut() }; break;
+      case "/addresses/settings/set": out = { settings: this.addresses.setSettings(body.settings) }; break;
       case "/account/delete": await this.wipe(); out = { deleted: true }; break;
       case "/billing/state": out = { billing: this.hooks.billing.state() }; break;
       case "/billing/activate": out = await this.hooks.billing.activate(body); break;
@@ -175,6 +185,7 @@ export function ledgerFor(env, accountId) {
     finality: (path, body) => call("/finality/" + path, body),
     journal: (path, body) => call("/journal/" + path, body),
     meters: (path, body) => call("/meters/" + path, body),
+    addresses: (path, body) => call("/addresses/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
     deleteAll: () => call("/account/delete", {}),

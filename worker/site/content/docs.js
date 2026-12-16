@@ -2,6 +2,7 @@
 const API = "https://paidonchain.dev";
 
 import { WEBHOOKS_DOC } from "./webhooks-doc.js";
+import { WATCHING_DOC } from "./watching-doc.js";
 import { CHECKOUT_DOC } from "./checkout-doc.js";
 import { ADOPTION_DOCS } from "./adoption-docs.js";
 export const CORE_DOCS = [
@@ -180,6 +181,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
 | 400 | \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\`, \`BAD_CURSOR\` | [webhooks and watches](/docs/webhooks) input (\`BAD_CURSOR\`: \`after\` / \`Last-Event-ID\` is not an event seq) |
 | 429 | \`LIMIT_REACHED\` | \`GET /v1/stream\`: too many open streams for the plan |
+| 400-503 | \`BAD_MATCH\`, \`BAD_RPC\`, \`BAD_STATUS\`, \`BAD_ADDRESS_ID\`, \`RPC_REQUIRED\`, \`ADDRESSES_UNAVAILABLE\` | [address watching](/docs/address-watching#endpoints) |
 | 403 | \`LIMIT_REACHED\` | plan limit for endpoints or active watches |
 | 404 | \`NOT_FOUND\` | unknown route |
 | 405 | \`METHOD_NOT_ALLOWED\` | wrong HTTP method for a claims route |
@@ -234,6 +236,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`POST /v1/claims/release\` | key | \`{ "chain", "tx" }\`: remove a claim (refunds, tests) |
 | \`/v1/checkouts\`, \`/pay/{id}\` | key / public | hosted, non-custodial checkout: see [Hosted checkout](/docs/checkout) |
 | \`/v1/webhooks\`, \`/v1/events\`, \`/v1/watches\` | key | signed webhooks and the confirmation watcher: see [Webhooks & watches](/docs/webhooks) |
+| \`/v1/addresses\`, \`/v1/transfers\`, \`/v1/address-settings\` | key | watch your own receiving addresses; transfers are matched to checkouts and meters: see [Address watching](/docs/address-watching) |
 | \`GET /v1/events?after=<seq>\`, \`GET /v1/stream\` | key | ordered event cursor and server-sent events stream: see [ordered events](/docs/webhooks#ordered-events-cursor-and-live-stream) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
 
@@ -404,6 +407,7 @@ If a private key leaks, remove its public key from the published list (receipts 
 - **Receipts don't block reuse on their own:** a receipt proves what was verified. To stop one transaction paying for two orders, send \`claim: true\` (hosted API, [double-claim protection](/docs/api#double-claim-protection)), which uses a strongly consistent Durable Object ledger, or keep a unique \`(chain, tx)\` constraint in your own database. Doing both is the most robust.
 ` },
 WEBHOOKS_DOC,
+WATCHING_DOC,
 CHECKOUT_DOC,
 ...ADOPTION_DOCS,
 ];

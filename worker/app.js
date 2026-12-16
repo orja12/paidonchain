@@ -13,6 +13,7 @@ import { billingConfig, planCheckoutSpec, PLATFORM_AID } from "../cloud/billing.
 import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
 import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt, buildLegacyReceipt, receiptPayload, REQUEST_DIGEST } from "./core.js";
 import { UNITS as METER_UNITS, PAYER_ID } from "../cloud/meters.js";
+import { validRpcUrl } from "../cloud/addresses.js";
 export { rpcFor, normTx } from "./core.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
@@ -453,6 +454,45 @@ export default {
         return err("METHOD_NOT_ALLOWED", "Use GET /v1/claims or POST /v1/claims/release", 405, rid);
       }
 
+      // ---- server-side watching of the merchant's own addresses (cloud/addresses.js, AGPL-3.0-only) ----
+      const am = path.match(/^\/v1\/addresses(?:\/(adr_[0-9a-f]{20}))?$/);
+      if (am || path === "/v1/transfers" || path === "/v1/address-settings") {
+        const ledger = ledgerFor(env, aidOf(acct));
+        if (!ledger) return err("ADDRESSES_UNAVAILABLE", "Address watching is not enabled on this deployment.", 501, rid);
+        try {
+          if (path === "/v1/address-settings") {
+            if (req.method === "GET") return json({ ok: true, ...(await ledger.addresses("settings/get")), request_id: rid }, 200, rid);
+            if (req.method !== "POST") return err("METHOD_NOT_ALLOWED", "Use GET or POST", 405, rid);
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            const v = addressSettings(b);
+            if (v.error) return err(v.error[0], v.error[1], 400, rid);
+            return json({ ok: true, ...(await ledger.addresses("settings/set", { settings: v.settings })), request_id: rid }, 200, rid);
+          }
+          if (path === "/v1/transfers") {
+            if (req.method !== "GET") return err("METHOD_NOT_ALLOWED", "Use GET", 405, rid);
+            const st = url.searchParams.get("status"), ai = url.searchParams.get("address_id");
+            if (st != null && !["pending", "matched", "unmatched", "ignored"].includes(st)) return err("BAD_STATUS", "status must be pending, matched, unmatched or ignored", 400, rid);
+            if (ai != null && !/^adr_[0-9a-f]{20}$/.test(ai)) return err("BAD_ADDRESS_ID", "address_id must be an adr_ id", 400, rid);
+            const qs = new URLSearchParams({ limit: url.searchParams.get("limit") || "50", ...(st ? { status: st } : {}), ...(ai ? { address_id: ai } : {}) });
+            return json({ ok: true, ...(await ledger.addresses("transfers?" + qs)), request_id: rid }, 200, rid);
+          }
+          const id = am[1];
+          if (!id && req.method === "GET") return json({ ok: true, ...(await ledger.addresses("list")), request_id: rid }, 200, rid);
+          if (!id && req.method === "POST") {
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            const handle = await ensureHandle(env, acct);
+            const r = await ledger.addresses("add", { spec: b, issuer: url.origin, account: handle });
+            if (r.error) return err(r.error[0], r.error[1], r.error[0] === "LIMIT_REACHED" ? 403 : 400, rid);
+            return json({ ok: true, ...r, request_id: rid }, r.existing ? 200 : 201, rid);
+          }
+          if (id && req.method === "GET") { const r = await ledger.addresses("get?id=" + id); return r.error ? err(r.error[0], r.error[1], 404, rid) : json({ ok: true, ...r, request_id: rid }, 200, rid); }
+          if (id && req.method === "DELETE") { const r = await ledger.addresses("delete", { id }); return r.error ? err(r.error[0], r.error[1], 404, rid) : json({ ok: true, ...r, request_id: rid }, 200, rid); }
+          return err("METHOD_NOT_ALLOWED", "Use GET, POST or DELETE", 405, rid);
+        } catch { return err("ADDRESSES_UNAVAILABLE", "Address watching is temporarily unavailable. Retry.", 503, rid); }
+      }
+
       // ---- live event stream (server-sent events from the account object) ----
       if (path === "/v1/stream") {
         if (req.method !== "GET") return err("METHOD_NOT_ALLOWED", "Use GET", 405, rid);
@@ -694,6 +734,23 @@ function meterSettings(b) {
 }
 
 /** The account's public reference (12 hex): routes checkout pages and is written into receipts. Created on first use. */
+/** POST /v1/address-settings: { rpc: { <chain>: "https://…" | ["https://…", …] | null } }. */
+function addressSettings(b) {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return { error: ["BAD_REQUEST", "body must be a JSON object"] };
+  const rpc = {};
+  if (b.rpc != null) {
+    if (typeof b.rpc !== "object" || Array.isArray(b.rpc)) return { error: ["BAD_RPC", "rpc must map chain ids to https URLs"] };
+    for (const [chain, v] of Object.entries(b.rpc)) {
+      if (!CHAINS[chain]) return { error: ["BAD_CHAIN", `Unsupported chain "${chain}"`] };
+      if (v == null) continue;
+      const list = Array.isArray(v) ? v : [v];
+      if (!list.length || list.length > 3 || !list.every(u => typeof u === "string" && validRpcUrl(u))) return { error: ["BAD_RPC", `rpc.${chain} must be 1-3 https URLs with a host name (no IP addresses, no user:password)`] };
+      rpc[chain] = list;
+    }
+  }
+  return { settings: { rpc } };
+}
+
 async function ensureHandle(env, acct) {
   if (!acct.handle && ledgerFor(env, aidOf(acct))) {
     acct.handle = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");

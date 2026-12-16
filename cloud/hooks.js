@@ -14,7 +14,7 @@ import { Finality } from "./finality.js";
 
 export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.reverted", "payment.finality_unresolved", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired",
   "checkout.paid", "checkout.expired", "checkout.reverted", "checkout.renewal_due",
-  "meter.topped_up", "meter.topup_reverted", "webhook.endpoint_failing", "webhook.endpoint_disabled",
+  "meter.topped_up", "meter.topup_reverted", "webhook.endpoint_failing", "webhook.endpoint_disabled", "payment.unmatched",
   "billing.plan_activated", "billing.renewal_due", "billing.grace_started", "billing.downgraded", "billing.cancelled", "ping"];
 export const EVENT_API_VERSION = "2026-12-15";
 const RETRY_DELAYS_S = [10, 60, 300, 1800, 7200, 21600];   // 7 attempts over about 8.6 hours
@@ -365,7 +365,7 @@ export class Hooks {
   nextDue() {
     const a = this.one("SELECT MIN(next_check_at) AS t FROM watches WHERE status = 'watching'")?.t;
     const b = this.one("SELECT MIN(next_at) AS t FROM deliveries WHERE status = 'pending'")?.t;
-    const ts = [a, b, ...this.checkouts.nextDue(), ...this.billing.nextDue(), ...this.finality.nextDue()].filter(x => x != null);
+    const ts = [a, b, ...this.checkouts.nextDue(), ...this.billing.nextDue(), ...this.finality.nextDue(), ...(this.addresses?.nextDue() ?? [])].filter(x => x != null);
     return ts.length ? Math.min(...ts) : null;
   }
   async schedule() {
@@ -378,7 +378,8 @@ export class Hooks {
   async alarm() {
     const now = Date.now();
     for (const d of this.rows("SELECT * FROM deliveries WHERE status = 'pending' AND next_at <= ? ORDER BY next_at LIMIT ?", now, MAX_DELIVERIES_PER_RUN)) await this.deliver(d);
-    for (const w of this.rows("SELECT * FROM watches WHERE status = 'watching' AND next_check_at <= ? ORDER BY next_check_at LIMIT ?", now, MAX_WATCHES_PER_RUN)) await this.checkWatch(w);
+    if (this.addresses) await this.addresses.run(now);   // may submit checkouts, which add watches checked below
+    for (const w of this.rows("SELECT * FROM watches WHERE status = 'watching' AND next_check_at <= ? ORDER BY next_check_at LIMIT ?", Date.now(), MAX_WATCHES_PER_RUN)) await this.checkWatch(w);
     await this.finality.run(now);
     await this.checkouts.run(now);
     await this.billing.run(now);
