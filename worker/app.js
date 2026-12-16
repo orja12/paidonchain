@@ -11,7 +11,7 @@ import { ledgerFor } from "../cloud/ledger.js";
 import { limitsFor, PLANS, GRACE_DAYS, PERIOD_DAYS } from "../cloud/plans.js";
 import { billingConfig, planCheckoutSpec, PLATFORM_AID } from "../cloud/billing.js";
 import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
-import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt } from "./core.js";
+import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt, buildLegacyReceipt, receiptPayload, REQUEST_DIGEST } from "./core.js";
 export { rpcFor, normTx } from "./core.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
@@ -47,9 +47,12 @@ async function getAccount(env, req) {
   if (!m) return null;
   const id = await sha256(m[1]);
   const raw = await env.KV.get(P + "acct:" + id);
-  return raw ? { id, ...JSON.parse(raw) } : null;
+  if (!raw) return null;
+  const { usageNow, ...stored } = JSON.parse(raw);   // usageNow is a per-request cache; never trust a stored copy
+  return { id, ...stored };
 }
-const saveAccount = (env, a) => { const { id, ...rest } = a; return env.KV.put(P + "acct:" + id, JSON.stringify(rest)); };
+// usageNow (this request's usage, read from the account object) is never persisted: a stale copy would be served later
+const saveAccount = (env, a) => { const { id, usageNow, ...rest } = a; return env.KV.put(P + "acct:" + id, JSON.stringify(rest)); };
 
 // Spend one check: monthly free allowance first, then prepaid credits.
 export function consume(acct) {
@@ -313,10 +316,7 @@ export default {
         let daily = [];
         const l = ledgerFor(env, aidOf(acct));
         if (l) try { daily = (await l.usage("daily?days=" + encodeURIComponent(url.searchParams.get("days") || 30))).days; } catch { /* chart optional */ }
-        if (!acct.handle && ledgerFor(env, aidOf(acct))) {   // public account reference (also routes checkout pages)
-          acct.handle = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
-          await env.KV.put(P + "handle:" + acct.handle, aidOf(acct)); await saveAccount(env, acct);
-        }
+        await ensureHandle(env, acct);   // public account reference (also routes checkout pages)
         return json({ ok: true, account_ref: acct.handle ?? null, plan: { id: u.plan || "free", name: plan.name, limits: { verifications_per_month: plan.verificationsPerMonth, webhook_endpoints: plan.webhookEndpoints, active_watches: plan.activeWatches, active_checkouts: plan.activeCheckouts, event_retention: plan.eventRetention } },
           usage: u, daily, created_at: acct.created ? new Date(acct.created).toISOString() : null, features: { claims: !!l, webhooks: !!l && !!(await getSigner(env).catch(() => null)), checkout: !!l }, request_id: rid }, 200, rid);
       }
@@ -335,6 +335,8 @@ export default {
         }
         const minConf = b.min_confirmations;
         if (minConf != null && !Number.isInteger(Number(minConf))) return err("BAD_CONFIRMATIONS", "min_confirmations must be an integer (not billed)", 400, rid);
+        if (b.receipt_version != null && ![1, 2].includes(b.receipt_version)) return err("BAD_RECEIPT_VERSION", "receipt_version must be 1 or 2 (not billed)", 400, rid);
+        if (b.request_digest != null && !(typeof b.request_digest === "string" && REQUEST_DIGEST.test(b.request_digest))) return err("BAD_REQUEST_DIGEST", "request_digest must be 64 lowercase hex characters (SHA-256 of the request; not billed)", 400, rid);
         // Optional double-claim protection: one (chain, tx) per order_id, checked before billing.
         const wantClaim = b.claim === true, chain0 = b.chain ?? "base";
         let ledger = null, txKey = null;
@@ -361,13 +363,21 @@ export default {
           const r = await verifyPayment({
             chain, tx: b.tx, to: b.to, minAmount, token: b.token ?? undefined, decimals: b.decimals ?? undefined, allowBridged: b.allow_bridged === true,
             minConfirmations: minConf == null ? undefined : Math.min(Math.max(Number(minConf), CHAINS[chain].family === "solana" ? 0 : 1), 64),
-            finality: b.finality ?? undefined, rpc: rpcFor(env, chain),
+            finality: b.finality ?? undefined, rpc: rpcFor(env, chain), details: orderId != null,
           });
           const out = { ...r, billed: spent, request_id: rid };
-          if (orderId != null) Object.assign(out, { order_id: orderId }, await buildReceipt(env, url.origin, { chain, tx: b.tx, to: b.to, minAmount, orderId, r }).catch(() => ({ receipt: null, receipt_error: "SIGNING_ERROR" })));
+          const atFinal = (b.finality ?? CHAINS[chain].finality) === "finalized";
+          if (orderId != null) {
+            // version 2 receipt, chained in the account's journal (unchained where the journal isn't available)
+            const jl = ledgerFor(env, aidOf(acct)), handle = jl ? await ensureHandle(env, acct).catch(() => null) : null;
+            const args = { chain, tx: b.tx, to: b.to, minAmount, orderId, r, account: handle, requestDigest: b.request_digest ?? null, finality: atFinal && r.ok ? "finalized" : "confirmed" };
+            const rec = b.receipt_version === 1 ? await buildLegacyReceipt(env, url.origin, args).catch(() => ({ receipt: null, receipt_error: "SIGNING_ERROR" }))
+              : jl ? await jl.journal("sign", { payload: receiptPayload(env, url.origin, args), kind: "verify", ref: orderId, account: handle }).catch(() => ({ receipt: null, receipt_error: "SIGNING_ERROR" }))
+              : await buildReceipt(env, url.origin, args).catch(() => ({ receipt: null, receipt_error: "SIGNING_ERROR" }));
+            Object.assign(out, { order_id: orderId }, rec);
+          }
           if (wantClaim && r.ok) {
             let c;
-            const atFinal = (b.finality ?? CHAINS[chain].finality) === "finalized";
             try { c = await ledger.claim({ chain, tx: txKey, order_id: orderId, result: r, receipt: out.receipt ?? null, finality: atFinal ? "finalized" : null }); }
             catch { await unbill(env, acct, spent); return err("CLAIMS_UNAVAILABLE", "Claims ledger unavailable; not billed. Retry.", 503, rid); }
             if (c.status === "conflict") {   // lost a race with a concurrent request for another order
@@ -442,6 +452,23 @@ export default {
         return err("METHOD_NOT_ALLOWED", "Use GET /v1/claims or POST /v1/claims/release", 405, rid);
       }
 
+      // ---- receipt journal and statements (cloud/journal.js, AGPL-3.0-only) ----
+      const sm = path.match(/^\/v1\/statements\/([^/]+)$/);   // the period is validated in the journal (BAD_PERIOD)
+      if (path === "/v1/journal" || sm) {
+        const ledger = ledgerFor(env, aidOf(acct));
+        if (!ledger) return err("JOURNAL_UNAVAILABLE", "The receipt journal is not enabled on this deployment.", 501, rid);
+        if (req.method !== "GET") return err("METHOD_NOT_ALLOWED", "Use GET", 405, rid);
+        try {
+          if (!sm) {
+            const r = await ledger.journal(`list?after=${encodeURIComponent(url.searchParams.get("after") || 0)}&limit=${encodeURIComponent(url.searchParams.get("limit") || 100)}`);
+            return json({ ok: true, ...r, request_id: rid }, 200, rid);
+          }
+          const r = await ledger.journal(`statement?period=${encodeURIComponent(sm[1])}&iss=${encodeURIComponent(url.origin)}` + (url.searchParams.get("receipts") === "1" ? "&receipts=1" : ""));
+          if (r.error) return err(r.error[0], r.error[1], r.error[0] === "SIGNING_DISABLED" ? 501 : r.error[0] === "TOO_LARGE" ? 413 : 400, rid);
+          return json({ ok: true, ...r, request_id: rid }, 200, rid);
+        } catch { return err("JOURNAL_UNAVAILABLE", "The receipt journal is temporarily unavailable. Retry.", 503, rid); }
+      }
+
       // ---- checkouts (cloud/, AGPL-3.0-only) ----
       const cm = path.match(/^\/v1\/checkouts(?:\/(chk_[0-9a-f]{28}))?(?:\/(cancel|stop-renewal))?$/);
       if (cm) {
@@ -455,10 +482,7 @@ export default {
             if (error) return err(error[0], error[1], error[2], rid);
             const v = checkoutSpec(b);
             if (v.error) return err(v.error[0], v.error[1], 400, rid);
-            if (!acct.handle) {   // public routing handle for /pay pages; never derived from the API key
-              acct.handle = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
-              await env.KV.put(P + "handle:" + acct.handle, aidOf(acct)); await saveAccount(env, acct);
-            }
+            await ensureHandle(env, acct);   // public routing handle for /pay pages; never derived from the API key
             await usageOf(env, acct);   // make sure balances are in the Durable Object before buyers can submit
             return out(await ledger.checkouts("create", { spec: v.spec, origin: url.origin, limit: limitsFor(await usageOf(env, acct)).activeCheckouts, handle: acct.handle }), 201);
           }
@@ -510,6 +534,7 @@ export default {
               if (error) return err(error[0], error[1], error[2], rid);
               const spec = await watchSpec(b, url.origin);
               if (spec.error) return err(spec.error[0], spec.error[1] + " (not billed)", 400, rid);
+              if (spec.orderId != null) spec.account = await ensureHandle(env, acct).catch(() => null);
               const spent = await bill(env, acct);   // errors fall through to WEBHOOKS_UNAVAILABLE (503), nothing billed
               if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402, rid);
               let r;
@@ -541,6 +566,15 @@ export default {
   },
 };
 // Validate a watch request up front, so bad input is rejected before billing and before any RPC call.
+/** The account's public reference (12 hex): routes checkout pages and is written into receipts. Created on first use. */
+async function ensureHandle(env, acct) {
+  if (!acct.handle && ledgerFor(env, aidOf(acct))) {
+    acct.handle = [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
+    await env.KV.put(P + "handle:" + acct.handle, aidOf(acct)); await saveAccount(env, acct);
+  }
+  return acct.handle ?? null;
+}
+
 async function watchSpec(b, origin) {
   const chain = b.chain ?? "base";
   if (!CHAINS[chain]) return { error: ["BAD_CHAIN", `Unsupported chain "${chain}"`] };

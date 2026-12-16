@@ -7,7 +7,7 @@
 // are bounded, and endpoints that keep failing are disabled. That keeps Durable Object requests and
 // RPC calls low on the Workers Free plan.
 import { verifyPayment, signWebhook, CHAINS } from "../src/index.js";
-import { rpcFor, getSigner, buildReceipt } from "../worker/core.js";
+import { rpcFor, getSigner, receiptPayload } from "../worker/core.js";
 import { Checkouts } from "./checkout.js";
 import { Billing } from "./billing.js";
 import { Finality } from "./finality.js";
@@ -188,7 +188,7 @@ export class Hooks {
     let r;
     try {
       r = await verifyPayment({ chain: w.chain, tx: w.tx, to: s.to, minAmount: s.minAmount, token: s.token, decimals: s.decimals, allowBridged: !!s.allowBridged,
-        minConfirmations: s.minConfirmations, finality: finalPhase ? "finalized" : s.finality, rpc: rpcFor(this.env, w.chain) });
+        minConfirmations: s.minConfirmations, finality: finalPhase ? "finalized" : s.finality, rpc: rpcFor(this.env, w.chain), details: s.orderId != null });
     } catch (e) {
       const transient = e && typeof e.code === "string" && e.code.startsWith("RPC");
       if (!transient) {   // the request itself is invalid; nothing will change by retrying
@@ -204,7 +204,11 @@ export class Hooks {
     if (r.ok) {
       if (!finalPhase) {
         let receipt = null, claim = null;
-        if (s.orderId != null) receipt = (await buildReceipt(this.env, s.issuer, { chain: w.chain, tx: w.tx, to: s.to, minAmount: s.minAmount, orderId: s.orderId, r }).catch(() => ({ receipt: null }))).receipt;
+        const finalizedAlready = s.finality === "finalized" || (CHAINS[w.chain]?.family === "solana" && (s.finality ?? CHAINS[w.chain].finality) === "finalized");
+        if (s.orderId != null) {
+          const payload = receiptPayload(this.env, s.issuer, { chain: w.chain, tx: w.tx, to: s.to, minAmount: s.minAmount, orderId: s.orderId, r, account: s.account ?? null, finality: finalizedAlready ? "finalized" : "confirmed" });
+          receipt = (await this.ledger.journal.sign(payload, { kind: s.checkoutId ? "checkout" : "watch", ref: s.orderId, account: s.account ?? null }).catch(() => ({ receipt: null }))).receipt;
+        }
         if (s.claim && s.orderId != null) {
           const c = this.ledger.claim({ chain: w.chain, tx: w.tx, order_id: s.orderId, result: r, receipt });
           if (c.status === "conflict") {
@@ -214,7 +218,6 @@ export class Hooks {
           }
           claim = { status: c.status, claimed_at: c.claim.claimed_at };
         }
-        const finalizedAlready = s.finality === "finalized" || (CHAINS[w.chain]?.family === "solana" && (s.finality ?? CHAINS[w.chain].finality) === "finalized");
         if (finalizedAlready && claim) this.ledger.setClaimFinality(w.chain, w.tx, "finalized", now);
         this.sql.exec("UPDATE watches SET status = ? WHERE id = ?", finalizedAlready && s.until === "finalized" ? "finalized" : "confirmed", w.id);
         await this.emit("payment.confirmed", this.eventData(w, s, r, { receipt, claim, finality: finalizedAlready ? "finalized" : "confirmed" }));

@@ -8,6 +8,7 @@
 
 import { Hooks } from "./hooks.js";
 import { Usage } from "./usage.js";
+import { Journal } from "./journal.js";
 
 const MAX_LIST = 100;
 
@@ -32,6 +33,7 @@ export class Ledger {
     this.sql.exec("CREATE INDEX IF NOT EXISTS claims_by_time ON claims (claimed_at DESC)");
     // finality of the claimed payment: confirmed (default) -> finalized | reverted (cloud/finality.js)
     for (const col of ["finality TEXT", "finality_at INTEGER"]) { try { this.sql.exec("ALTER TABLE claims ADD COLUMN " + col); } catch { /* column exists */ } }
+    this.journal = new Journal(this.ctx, this.env);       // version 2 receipts, chained per account
     this.hooks = new Hooks(this.ctx, this.env, this);   // watcher, events and webhooks for the same account
     this.usage = new Usage(this.ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
   }
@@ -113,6 +115,9 @@ export class Ledger {
       case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
       case "/hooks/watches/get": out = { watch: this.hooks.getWatch(q.get("id")) }; break;
       case "/hooks/watches/cancel": out = await this.hooks.cancelWatch(body.id); break;
+      case "/journal/sign": out = await this.journal.sign(body.payload, { kind: body.kind, ref: body.ref, account: body.account }); break;
+      case "/journal/list": out = { entries: this.journal.list(q.get("after"), q.get("limit")), head: this.journal.head(), account: this.journal.account() }; break;
+      case "/journal/statement": out = await this.journal.statement(q.get("period"), { iss: q.get("iss"), withReceipts: q.get("receipts") === "1" }); break;
       case "/finality/schedule": out = await this.hooks.finality.schedule(body.spec, { original: body.original ?? null, receipt: body.receipt ?? null }); break;
       case "/finality/list": out = { rechecks: this.hooks.finality.list(q.get("limit"), q.get("status")) }; break;
       case "/finality/get": out = { recheck: this.hooks.finality.forTx(q.get("chain"), q.get("tx")) }; break;
@@ -156,6 +161,7 @@ export function ledgerFor(env, accountId) {
     release: (chain, tx) => call("/release", { chain, tx }).then(x => x.released),
     hooks: (path, body) => call("/hooks/" + path, body),
     finality: (path, body) => call("/finality/" + path, body),
+    journal: (path, body) => call("/journal/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
     deleteAll: () => call("/account/delete", {}),

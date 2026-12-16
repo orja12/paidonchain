@@ -9,7 +9,8 @@ import { CHAINS, TRANSFER_TOPIC, checkVerifyReceipt } from "../src/index.js";
 // Minimal ctx.storage.sql compatible with the Durable Object API used by Ledger (exec(...).toArray()).
 const fakeSql = () => { const db = new DatabaseSync(":memory:"); return { exec(q, ...b) { const st = db.prepare(q); const rows = /^\s*(select|pragma)/i.test(q) ? st.all(...b) : (st.run(...b), []); return { toArray: () => rows.map(r => ({ ...r })) }; } }; };
 // Fake namespace: one Ledger instance per name, called through fetch like a real stub.
-const fakeNs = () => { const inst = new Map(); return { idFromName: n => n, get: id => { if (!inst.has(id)) inst.set(id, new Ledger({ storage: { sql: fakeSql() } }, {})); const l = inst.get(id); return { fetch: (u, o) => l.fetch(new Request(u, o)) }; } }; };
+// the Durable Object gets the Worker's env (bindings and secrets), as in production
+const fakeNs = getEnv => { const inst = new Map(); return { idFromName: n => n, get: id => { if (!inst.has(id)) inst.set(id, new Ledger({ storage: { sql: fakeSql(), getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} } }, getEnv())); const l = inst.get(id); return { fetch: (u, o) => l.fetch(new Request(u, o)) }; } }; };
 
 const pad = a => "0x" + a.toLowerCase().slice(2).padStart(64, "0");
 const SELLER = "0x2222222222222222222222222222222222222222";
@@ -21,7 +22,7 @@ globalThis.fetch = async (_u, o) => { rpcCalls++; const b = JSON.parse(o.body);
 
 const { privateKey } = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 const JWK = await crypto.subtle.exportKey("jwk", privateKey);
-const mkEnv = (extra = {}) => { const store = new Map(); return { KV: { get: async k => store.get(k) ?? null, put: async (k, v) => store.set(k, v) }, LEDGER: fakeNs(), RECEIPT_SIGNING_JWK: JSON.stringify({ ...JWK, kid: "t-1" }), ...extra }; };
+const mkEnv = (extra = {}) => { const store = new Map(); const env = { KV: { get: async k => store.get(k) ?? null, put: async (k, v) => store.set(k, v) }, RECEIPT_SIGNING_JWK: JSON.stringify({ ...JWK, kid: "t-1" }) }; env.LEDGER = fakeNs(() => env); return Object.assign(env, extra); };
 async function call(env, method, path, { body, key } = {}) {
   const h = { "content-type": "application/json", "cf-connecting-ip": "9.9.9." + Math.floor(Math.random() * 250) }; if (key) h.authorization = "Bearer " + key;
   const r = await W.fetch(new Request("https://api.test" + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }), env);

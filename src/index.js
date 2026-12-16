@@ -1,6 +1,7 @@
 // paidonchain: verify stablecoin payments on-chain across EVM chains, Solana, Tron and Bitcoin.
 // Zero dependencies. MIT.
-export { signReceipt, checkVerifyReceipt, canonicalize, receiptSigningBytes, publicJwkFrom, b64urlEncode, b64urlDecode, RECEIPT_VERSION, RECEIPT_DOMAIN } from "./receipts.js";
+export { signReceipt, checkVerifyReceipt, canonicalize, receiptSigningBytes, publicJwkFrom, b64urlEncode, b64urlDecode, RECEIPT_VERSION, RECEIPT_VERSIONS, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V2, STATEMENT_DOMAIN,
+  receiptHash, merkleRoot, verifyReceiptChain, signStatement, checkStatement } from "./receipts.js";
 export { PaidOnChainError, toUnits, fromUnits } from "./core.js";
 export { REGISTRY, NOT_SUPPORTED } from "./registry.js";
 export { TRANSFER_TOPIC } from "./adapters.js";
@@ -90,10 +91,13 @@ export function resolveToken(c, token, decimals, allowBridged = false) {
  *  - allowBridged: accept bridged/pegged tokens (e.g. Binance-Peg USDT, USDC.e). Off by default.
  *  - minConfirmations: default per chain (3 on Base/Arbitrum); finality: "latest" | "safe" | "finalized"
  *  - rpc: a URL or list of URLs (failover in order); timeoutMs: per-request timeout (default 8000); fetch
+ *  - details: also look up the block time on EVM chains when the RPC doesn't put it on logs (one extra call)
+ *
+ * Results also carry tokenAddress, decimals, blockHash, blockTime (ISO), logIndex where the chain provides them (else null).
  */
 export async function verifyPayment({
   chain = "base", tx, to, minAmount, minConfirmations, finality, token, decimals, allowBridged = false,
-  rpc, timeoutMs = 8000, fetch: fetchImpl = globalThis.fetch,
+  rpc, timeoutMs = 8000, fetch: fetchImpl = globalThis.fetch, details = false,
 } = {}) {
   let c = CHAINS[chain];
   if (!c) {
@@ -120,7 +124,7 @@ export async function verifyPayment({
   if (!urls.length || urls.some(u => !/^https?:\/\//.test(String(u)))) throw new PaidOnChainError("BAD_RPC", "rpc must be an http(s) URL or a list of them");
   const timeout = clampTimeout(timeoutMs);
   const base = { tx: txn, chain };
-  const args = { tx: txn, to: String(to), want, dec: tok.decimals, tokenAddr: tok.address, mint: tok.address, minConf, finality: fin, urls, fetchImpl, timeout, base };
+  const args = { tx: txn, to: String(to), want, dec: tok.decimals, tokenAddr: tok.address, mint: tok.address, minConf, finality: fin, urls, fetchImpl, timeout, base, details: !!details };
 
   let r;
   if (fam === "evm") r = await verifyEvm(args);
@@ -128,7 +132,7 @@ export async function verifyPayment({
   else if (fam === "tron") r = await verifyTron(args);
   else if (fam === "bitcoin") r = await verifyBitcoin(args);
   else throw new PaidOnChainError("BAD_CHAIN", `Unsupported chain family ${fam}`);
-  return { ...r, token: tok.symbol };
+  return { ...r, token: tok.symbol, tokenAddress: tok.address ?? null, decimals: tok.decimals };
 }
 
 /**

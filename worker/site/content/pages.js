@@ -312,6 +312,12 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 
 ## Unreleased
 
+**Receipt v2, journal and statements**
+- Hosted receipts are now version 2: audit fields (\`from\`, \`senders\`, \`token_address\`, \`decimals\`, \`block_hash\`, \`block_time\`, \`log_index\`, \`finality\`, \`account\`, \`request_digest\`) and a per-account hash chain (\`seq\`, \`prev\`), signed under their own prefix
+- \`GET /v1/journal\` lists your receipts in order; \`GET /v1/statements/YYYY-MM\` signs a month (count, seq range, chain anchor and head, Merkle root) for offline audits ([receipts](/docs/receipts#journal-and-statements))
+- Library (next release, 0.5.0): \`checkVerifyReceipt\` accepts version 2; new \`verifyReceiptChain\`, \`checkStatement\`, \`receiptHash\`, \`merkleRoot\`; verification results carry \`tokenAddress\`, \`decimals\`, \`blockHash\`, \`blockTime\`, \`logIndex\` (and \`details: true\` looks up the EVM block time). Until you upgrade, send \`receipt_version: 1\` to keep version 1 receipts
+- Fixed: a per-request usage snapshot could be stored with the account record and shown later
+
 **Finality guardrails**
 - Every payment accepted at "confirmed" (watches, hosted checkouts, \`POST /v1/verify\` with \`claim: true\`) is checked again at the chain's finality horizon: \`payment.finalized\`, or \`payment.reverted\` if it failed, stopped paying or disappeared (3 misses in a row), or \`payment.finality_unresolved\` after 48 hours
 - Claims carry \`finality\` (\`confirmed\`, \`finalized\`, \`reverted\`); a reverted claim keeps its lock

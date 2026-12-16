@@ -13,7 +13,10 @@ const verdict = (paid, want, dec, extra, senders) => {
 };
 
 // ---------------------------------------------------------------- EVM
-export async function verifyEvm({ tx, to, want, dec, tokenAddr, minConf, finality, urls, fetchImpl, timeout, base }) {
+const isoFromSeconds = n => (Number.isSafeInteger(n) && n > 0 ? new Date(n * 1000).toISOString() : null);
+const hexNum = h => (typeof h === "string" && /^0x[0-9a-fA-F]+$/.test(h) ? Number(BigInt(h)) : null);
+
+export async function verifyEvm({ tx, to, want, dec, tokenAddr, minConf, finality, urls, fetchImpl, timeout, base, details }) {
   const rc = await rpcCall(urls, "eth_getTransactionReceipt", [tx], fetchImpl, timeout);
   if (rc == null) return { ok: false, code: "NOT_FOUND", reason: "Transaction not found (yet). Retry in a few seconds.", ...base };
   if (typeof rc !== "object") throw new PaidOnChainError("RPC_BAD_RESPONSE", "Malformed receipt from RPC");
@@ -29,7 +32,14 @@ export async function verifyEvm({ tx, to, want, dec, tokenAddr, minConf, finalit
     const fNum = hexToBigInt(fb?.number, `${finality} block`);
     if (blockNumber > fNum) return { ok: false, code: "NOT_FINAL", reason: `Block ${blockNumber} is not ${finality} yet (${finality} head ${fNum}).`, confirmations, ...base };
   }
-  const extra = { confirmations, blockNumber: Number(blockNumber), ...base };
+  const blockHash = typeof rc.blockHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(rc.blockHash) ? rc.blockHash.toLowerCase() : null;
+  const extra = { confirmations, blockNumber: Number(blockNumber), blockHash, blockTime: null, logIndex: null, ...base };
+  // block time: free when the RPC puts blockTimestamp on logs; otherwise one header lookup, only when asked for
+  const withTime = async r => {
+    if (!r.ok || r.blockTime || !details) return r;
+    try { const b = await rpcCall(urls, "eth_getBlockByNumber", [rc.blockNumber, false], fetchImpl, timeout); r.blockTime = isoFromSeconds(hexNum(b?.timestamp)); } catch { /* optional */ }
+    return r;
+  };
 
   if (!tokenAddr) { // native coin: a direct transfer in the transaction value (internal transfers are not counted)
     const t = await rpcCall(urls, "eth_getTransactionByHash", [tx], fetchImpl, timeout);
@@ -37,7 +47,7 @@ export async function verifyEvm({ tx, to, want, dec, tokenAddr, minConf, finalit
     if (String(t.hash).toLowerCase() !== base.tx) throw new PaidOnChainError("RPC_BAD_RESPONSE", "RPC returned a different transaction");
     const value = hexToBigInt(t.value, "value");
     const paid = t.to && String(t.to).toLowerCase() === to.toLowerCase() ? value : 0n;
-    return verdict(paid, want, dec, extra, t.from ? [String(t.from).toLowerCase()] : []);
+    return withTime(verdict(paid, want, dec, extra, t.from ? [String(t.from).toLowerCase()] : []));
   }
 
   if (!Array.isArray(rc.logs)) throw new PaidOnChainError("RPC_BAD_RESPONSE", "Receipt has no logs array");
@@ -50,8 +60,10 @@ export async function verifyEvm({ tx, to, want, dec, tokenAddr, minConf, finalit
     if (typeof l.data !== "string" || !/^0x[0-9a-fA-F]{1,64}$/.test(l.data)) continue;
     paid += BigInt(l.data);
     senders.push("0x" + String(l.topics[1]).slice(26).toLowerCase());
+    if (extra.logIndex == null) extra.logIndex = hexNum(l.logIndex);
+    if (extra.blockTime == null && l.blockTimestamp) extra.blockTime = isoFromSeconds(hexNum(l.blockTimestamp));
   }
-  return verdict(paid, want, dec, extra, senders);
+  return withTime(verdict(paid, want, dec, extra, senders));
 }
 
 // ---------------------------------------------------------------- Solana
@@ -78,7 +90,7 @@ export async function verifySolana({ tx, to, want, dec, mint, finality, minConf,
   if (!m || typeof m !== "object") throw new PaidOnChainError("RPC_BAD_RESPONSE", "Transaction has no meta");
   if (m.err) return { ok: false, code: "FAILED_TX", reason: "Transaction failed on-chain.", ...base };
   if (Array.isArray(t.transaction?.signatures) && t.transaction.signatures[0] !== tx) throw new PaidOnChainError("RPC_BAD_RESPONSE", "RPC returned a different transaction");
-  const extra = { confirmations, slot: Number(t.slot), ...base };
+  const extra = { confirmations, slot: Number(t.slot), blockHash: null, blockTime: isoFromSeconds(Number(t.blockTime)), logIndex: null, ...base };
   if (!mint) { // native SOL: lamport balance change of the recipient account
     const keys = (t.transaction?.message?.accountKeys || []).map(k => typeof k === "string" ? k : k.pubkey);
     const i = keys.indexOf(to);
@@ -121,17 +133,20 @@ export async function verifyTron({ tx, to, want, dec, tokenAddr, minConf, finali
     if (!Number.isSafeInteger(sNum)) throw new PaidOnChainError("RPC_BAD_RESPONSE", "Malformed solidified block from node");
     if (blockNumber > sNum) return { ok: false, code: "NOT_FINAL", reason: `Block ${blockNumber} is not solidified yet (solid head ${sNum}).`, confirmations, ...base };
   }
-  const extra = { confirmations, blockNumber, ...base };
+  const ts = Number(info.blockTimeStamp);
+  const extra = { confirmations, blockNumber, blockHash: null, blockTime: Number.isSafeInteger(ts) && ts > 0 ? new Date(ts).toISOString() : null, logIndex: null, ...base };
   if (!tokenHex) throw new PaidOnChainError("BAD_TOKEN", "Native TRX payments are not supported; use a TRC-20 token");
   const topic = TRANSFER_TOPIC.slice(2), toTopic = toHex.padStart(64, "0");
   let paid = 0n; const senders = [];
-  for (const l of Array.isArray(info.log) ? info.log : []) {
+  const logs = Array.isArray(info.log) ? info.log : [];
+  for (const [li, l] of logs.entries()) {
     if (!l || String(l.address).toLowerCase() !== tokenHex) continue;
     if (!Array.isArray(l.topics) || l.topics.length !== 3 || String(l.topics[0]).toLowerCase() !== topic) continue;
     if (String(l.topics[2]).toLowerCase() !== toTopic) continue;
     if (typeof l.data !== "string" || !/^[0-9a-fA-F]{1,64}$/.test(l.data)) continue;
     paid += BigInt("0x" + l.data);
     senders.push("41" + String(l.topics[1]).slice(24).toLowerCase());
+    if (extra.logIndex == null) extra.logIndex = li;
   }
   return verdict(paid, want, dec, extra, senders);
 }
@@ -153,5 +168,6 @@ export async function verifyBitcoin({ tx, to, want, dec, minConf, urls, fetchImp
   let paid = 0n;
   for (const o of Array.isArray(t.vout) ? t.vout : []) if (o && o.scriptpubkey_address && norm(o.scriptpubkey_address) === norm(to) && Number.isSafeInteger(o.value)) paid += BigInt(o.value);
   const senders = (Array.isArray(t.vin) ? t.vin : []).map(i => i?.prevout?.scriptpubkey_address).filter(Boolean);
-  return verdict(paid, want, dec, { confirmations, blockNumber: confirmedAt, ...base }, senders);
+  const blockHash = typeof t.status?.block_hash === "string" && /^[0-9a-f]{64}$/i.test(t.status.block_hash) ? t.status.block_hash.toLowerCase() : null;
+  return verdict(paid, want, dec, { confirmations, blockNumber: confirmedAt, blockHash, blockTime: isoFromSeconds(Number(t.status?.block_time)), logIndex: null, ...base }, senders);
 }

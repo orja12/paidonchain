@@ -40,17 +40,49 @@ export function rpcFor(env, chain) {
 // Canonical transaction key: hex ids are case-insensitive; Solana signatures (base58) are not.
 export const normTx = (chain, tx) => CHAINS[chain]?.family === "solana" ? String(tx).trim() : String(tx).trim().toLowerCase();
 
-export async function buildReceipt(env, origin, { chain, tx, to, minAmount, orderId, r }) {
+/** sha256 hex of a request (method, path, body) that a receipt can be bound to; 64 lowercase hex characters. */
+export const REQUEST_DIGEST = /^[0-9a-f]{64}$/;
+
+/**
+ * Version 2 receipt payload for a verification result (without seq/prev; the account journal adds those).
+ * Flat values only: senders is a comma-separated list.
+ */
+export function receiptPayload(env, origin, { chain, tx, to, minAmount, orderId, r, account = null, requestDigest = null, finality = "confirmed" }) {
+  const fam = CHAINS[chain]?.family;
+  return {
+    iss: String(env.RECEIPT_ISSUER || origin),
+    chain, tx: normTx(chain, tx),
+    to: fam === "evm" ? String(to).toLowerCase() : String(to), min_amount: String(minAmount), order_id: orderId == null ? null : String(orderId),
+    token: r.token ?? "USDC", token_address: r.tokenAddress ?? null, decimals: Number.isSafeInteger(r.decimals) ? r.decimals : null,
+    ok: !!r.ok, code: r.ok ? null : r.code ?? null, paid: r.paid ?? null,
+    from: r.from ?? null, senders: Array.isArray(r.senders) && r.senders.length ? r.senders.join(",") : null,
+    confirmations: Number.isSafeInteger(r.confirmations) ? r.confirmations : null,
+    block_number: Number.isSafeInteger(r.blockNumber) ? r.blockNumber : null,
+    slot: Number.isSafeInteger(r.slot) ? r.slot : null,
+    block_hash: r.blockHash ?? null, block_time: r.blockTime ?? null, log_index: Number.isSafeInteger(r.logIndex) ? r.logIndex : null,
+    finality: finality === "finalized" ? "finalized" : "confirmed",
+    account: account ?? null, request_digest: requestDigest && REQUEST_DIGEST.test(requestDigest) ? requestDigest : null,
+    checked_at: new Date().toISOString(),
+  };
+}
+
+/** Unchained version 2 receipt (seq and prev null), for deployments without the account journal. */
+export async function buildReceipt(env, origin, args) {
+  const s = await getSigner(env);
+  if (!s) return { receipt: null, receipt_error: "SIGNING_DISABLED" };
+  return { receipt: await signReceipt({ payload: { ...receiptPayload(env, origin, args), seq: null, prev: null }, key: s.jwk, kid: s.kid, v: 2 }) };
+}
+
+/** Version 1 receipt exactly as issued before receipt v2 (for clients still on paidonchain <= 0.4.0; not journaled). */
+export async function buildLegacyReceipt(env, origin, { chain, tx, to, minAmount, orderId, r }) {
   const s = await getSigner(env);
   if (!s) return { receipt: null, receipt_error: "SIGNING_DISABLED" };
   const payload = {
-    iss: String(env.RECEIPT_ISSUER || origin),
-    chain, tx: normTx(chain, tx),
+    iss: String(env.RECEIPT_ISSUER || origin), chain, tx: normTx(chain, tx),
     to: CHAINS[chain]?.family === "evm" ? String(to).toLowerCase() : String(to), min_amount: String(minAmount), order_id: orderId, token: r.token ?? "USDC",
     ok: !!r.ok, code: r.ok ? null : r.code, paid: r.paid ?? null,
-    confirmations: Number.isSafeInteger(r.confirmations) ? r.confirmations : null,
-    block_number: Number.isSafeInteger(r.blockNumber) ? r.blockNumber : null,
+    confirmations: Number.isSafeInteger(r.confirmations) ? r.confirmations : null, block_number: Number.isSafeInteger(r.blockNumber) ? r.blockNumber : null,
     checked_at: new Date().toISOString(),
   };
-  return { receipt: await signReceipt({ payload, key: s.jwk, kid: s.kid }) };
+  return { receipt: await signReceipt({ payload, key: s.jwk, kid: s.kid, v: 1 }) };
 }

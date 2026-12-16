@@ -151,7 +151,7 @@ export class Checkouts {
     if (busy && JSON.parse(busy.spec).checkoutId !== id) return { error: ["ALREADY_CLAIMED", "This transaction is already being confirmed for another payment"] };
     const w = await this.hooks.addWatch({ chain: o.chain, tx: txKey, to: o.to, minAmount: o.amount, token: o.token ?? undefined, allowBridged: o.allow_bridged,
       until: s.until, expiresIn: Math.min(Math.max(Math.ceil((c.expires_at - Date.now()) / 1000) + 1800, 900), 86400),
-      orderId: s.order_id ?? id, claim: true, issuer: c.origin, checkoutId: id }, watchLimit);
+      orderId: s.order_id ?? id, claim: true, issuer: c.origin, checkoutId: id, account: id.slice(4, 16) }, watchLimit);
     if (w.error) return w;
     this.sql.exec("UPDATE checkouts SET status = 'pending', watch_id = ?, chain = ?, tx = ?, last_error = NULL WHERE id = ?", w.watch.id, o.chain, txKey, id);
     return { checkout: this.get(id, { pub: true }), billable: !w.existing };

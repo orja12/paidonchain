@@ -5,15 +5,24 @@
 // at a point in time. It does NOT stop the same tx being claimed for a second order on its own:
 // your app must still store accepted tx hashes (see the docs).
 //
-// Receipt shape (version 1):
+// Receipt shape:
 // {
-//   "v": 1, "alg": "EdDSA", "kid": "<key id>",
+//   "v": 1 | 2, "alg": "EdDSA", "kid": "<key id>",
 //   "payload": { flat object: strings, booleans, integers or null },
 //   "sig": "<base64url Ed25519 signature over receiptSigningBytes(payload)>"
 // }
+// Version 2 is signed under its own domain prefix (so v1 and v2 bytes can never be confused) and adds
+// audit fields (from, senders, token_address, decimals, block_hash, block_time, log_index, finality,
+// account, request_digest) plus `seq` and `prev`: each receipt of an account names the hash of the one
+// before it, so a gap, a reordering or an edited receipt in an exported journal is detectable.
+// Version 1 receipts keep verifying.
 
 export const RECEIPT_VERSION = 1;
+export const RECEIPT_VERSIONS = [1, 2];
 export const RECEIPT_DOMAIN = "paidonchain-receipt-v1\n";
+export const RECEIPT_DOMAIN_V2 = "paidonchain-receipt-v2\n";
+export const STATEMENT_DOMAIN = "paidonchain-statement-v1\n";
+const DOMAINS = { 1: RECEIPT_DOMAIN, 2: RECEIPT_DOMAIN_V2 };
 const ED = { name: "Ed25519" };
 
 const subtle = () => {
@@ -48,9 +57,10 @@ export function canonicalize(payload) {
   }).join(",") + "}";
 }
 
-/** The exact bytes that are signed: a fixed domain-separation prefix + canonical payload. */
+/** The exact bytes that are signed: a fixed domain-separation prefix (per version) + canonical payload. */
 export function receiptSigningBytes(payload) {
-  return new TextEncoder().encode(RECEIPT_DOMAIN + canonicalize(payload));
+  const v = payload && payload.v === 2 ? 2 : 1;
+  return new TextEncoder().encode(DOMAINS[v] + canonicalize(payload));
 }
 
 export async function importPrivate(key) {
@@ -68,12 +78,13 @@ export async function importPublic(jwk) {
  * Sign a payload. `key` is an Ed25519 private JWK (object or JSON string) or a private CryptoKey.
  * The key id is written into both the envelope and the signed payload, so it cannot be swapped.
  */
-export async function signReceipt({ payload, key, kid }) {
+export async function signReceipt({ payload, key, kid, v = RECEIPT_VERSION }) {
   if (typeof kid !== "string" || !/^[A-Za-z0-9._:-]{1,64}$/.test(kid)) throw new Error("kid must be 1-64 characters [A-Za-z0-9._:-]");
-  const p = { ...payload, kid, v: RECEIPT_VERSION };
+  if (!RECEIPT_VERSIONS.includes(v)) throw new Error("v must be 1 or 2");
+  const p = { ...payload, kid, v };
   const priv = await importPrivate(key);
   const sig = await subtle().sign(ED, priv, receiptSigningBytes(p));
-  return { v: RECEIPT_VERSION, alg: "EdDSA", kid, payload: p, sig: b64urlEncode(sig) };
+  return { v, alg: "EdDSA", kid, payload: p, sig: b64urlEncode(sig) };
 }
 
 const fail = (reason, payload) => ({ valid: false, reason, ...(payload ? { payload } : {}) });
@@ -95,7 +106,7 @@ export async function checkVerifyReceipt(receipt, options = {}) {
   let r = receipt;
   if (typeof r === "string") { try { r = JSON.parse(r); } catch { return fail("MALFORMED"); } }
   if (!r || typeof r !== "object" || !r.payload || typeof r.payload !== "object" || typeof r.sig !== "string") return fail("MALFORMED");
-  if (r.v !== RECEIPT_VERSION || r.payload.v !== RECEIPT_VERSION) return fail("UNSUPPORTED_VERSION");
+  if (!RECEIPT_VERSIONS.includes(r.v) || r.payload.v !== r.v) return fail("UNSUPPORTED_VERSION");
   if (r.alg !== "EdDSA") return fail("UNSUPPORTED_ALG");
   if (typeof r.kid !== "string" || r.kid !== r.payload.kid) return fail("KID_MISMATCH");
 
@@ -125,6 +136,99 @@ export async function checkVerifyReceipt(receipt, options = {}) {
   if (Number.isNaN(checked)) return fail("MALFORMED", p);
   if (checked - nowMs > clockSkewSeconds * 1000) return fail("FUTURE_DATED", p);
   if (maxAgeSeconds != null && nowMs - checked > maxAgeSeconds * 1000) return fail("EXPIRED", p);
+  return { valid: true, payload: p };
+}
+
+// ---------------------------------------------------------------- journal and statements
+
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+const sha256 = async bytes => hex(await subtle().digest("SHA-256", bytes));
+const concat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
+const fromHex = h => Uint8Array.from(h.match(/../g).map(b => parseInt(b, 16)));
+
+/** Hash that links receipts in a journal: SHA-256 (hex) of the receipt's signing bytes followed by its signature. */
+export async function receiptHash(receipt) {
+  const r = typeof receipt === "string" ? JSON.parse(receipt) : receipt;
+  return sha256(concat(receiptSigningBytes(r.payload), new TextEncoder().encode("\n" + r.sig)));
+}
+
+/**
+ * Merkle root (hex) over receipt hashes, RFC 6962 style: leaf = SHA-256(0x00 || hash), node = SHA-256(0x01 || left || right),
+ * an odd node is carried up unchanged. The root of an empty list is SHA-256 of nothing.
+ */
+export async function merkleRoot(hashes) {
+  if (!hashes.length) return sha256(new Uint8Array(0));
+  let level = await Promise.all(hashes.map(h => sha256(concat(Uint8Array.of(0), fromHex(h)))));
+  while (level.length > 1) {
+    const next = [];
+    for (let i = 0; i < level.length; i += 2) next.push(i + 1 < level.length ? await sha256(concat(Uint8Array.of(1), fromHex(level[i]), fromHex(level[i + 1]))) : level[i]);
+    level = next;
+  }
+  return level[0];
+}
+
+const candidatesFrom = ({ keys, publicKey }) => publicKey ? [publicKey] : Array.isArray(keys) ? keys : keys && Array.isArray(keys.keys) ? keys.keys : null;
+
+/**
+ * Verify a run of journal receipts offline: every signature, consecutive `seq`, and each `prev` equal to the hash of
+ * the receipt before it. Pass `prev` (the hash before the first receipt) to anchor the run, e.g. from a statement.
+ * Never throws for bad input; returns { valid, count, first_seq, last_seq, head } or { valid: false, reason, index }.
+ */
+export async function verifyReceiptChain(receipts, options = {}) {
+  if (!Array.isArray(receipts)) return { valid: false, reason: "MALFORMED", index: -1 };
+  if (!candidatesFrom(options)) return { valid: false, reason: "NO_KEYS", index: -1 };
+  let prevHash = options.prev ?? undefined, lastSeq = null;
+  for (const [i, r0] of receipts.entries()) {
+    let r = r0;
+    if (typeof r === "string") { try { r = JSON.parse(r); } catch { return { valid: false, reason: "MALFORMED", index: i }; } }
+    const c = await checkVerifyReceipt(r, { keys: options.keys, publicKey: options.publicKey, clockSkewSeconds: Infinity });
+    if (!c.valid) return { valid: false, reason: c.reason, index: i };
+    const p = r.payload;
+    if (r.v !== 2 || !Number.isSafeInteger(p.seq) || p.seq < 1) return { valid: false, reason: "NOT_CHAINED", index: i };
+    if (lastSeq != null && p.seq !== lastSeq + 1) return { valid: false, reason: "SEQ_GAP", index: i };
+    if (prevHash !== undefined && (p.prev ?? null) !== prevHash) return { valid: false, reason: "PREV_MISMATCH", index: i };
+    lastSeq = p.seq; prevHash = await receiptHash(r);
+  }
+  return { valid: true, count: receipts.length, first_seq: receipts.length ? (typeof receipts[0] === "string" ? JSON.parse(receipts[0]) : receipts[0]).payload.seq : null, last_seq: lastSeq, head: prevHash ?? null };
+}
+
+/** Sign a period statement (issuers only). payload: { account, period, from_seq, to_seq, count, prev, head, merkle_root, iss, issued_at }. */
+export async function signStatement({ payload, key, kid }) {
+  if (typeof kid !== "string" || !/^[A-Za-z0-9._:-]{1,64}$/.test(kid)) throw new Error("kid must be 1-64 characters [A-Za-z0-9._:-]");
+  const p = { ...payload, type: "statement", kid, v: 1 };
+  const sig = await subtle().sign(ED, await importPrivate(key), new TextEncoder().encode(STATEMENT_DOMAIN + canonicalize(p)));
+  return { v: 1, alg: "EdDSA", kid, payload: p, sig: b64urlEncode(sig) };
+}
+
+/**
+ * Verify a signed period statement offline and, when `receipts` is given, that they are exactly the receipts it covers:
+ * same count and seq range, an unbroken chain from `prev` to `head`, and the same Merkle root.
+ * Returns { valid, payload } or { valid: false, reason }.
+ */
+export async function checkStatement(statement, options = {}) {
+  let st = statement;
+  if (typeof st === "string") { try { st = JSON.parse(st); } catch { return fail("MALFORMED"); } }
+  if (!st || typeof st !== "object" || !st.payload || typeof st.sig !== "string" || st.payload.type !== "statement") return fail("MALFORMED");
+  if (st.v !== 1 || st.payload.v !== 1) return fail("UNSUPPORTED_VERSION");
+  if (st.alg !== "EdDSA") return fail("UNSUPPORTED_ALG");
+  if (st.kid !== st.payload.kid) return fail("KID_MISMATCH");
+  const cands = candidatesFrom(options);
+  if (!cands) return fail("NO_KEYS");
+  const jwk = cands.find(k => k && (k.kid === st.kid || (options.publicKey && k.kid == null)));
+  if (!jwk) return fail("UNKNOWN_KID");
+  let ok = false;
+  try { ok = await subtle().verify(ED, await importPublic(jwk), b64urlDecode(st.sig), new TextEncoder().encode(STATEMENT_DOMAIN + canonicalize(st.payload))); } catch { return fail("BAD_SIGNATURE"); }
+  if (!ok) return fail("BAD_SIGNATURE");
+  const p = st.payload;
+  if (options.receipts) {
+    const rs = options.receipts.map(r => (typeof r === "string" ? JSON.parse(r) : r));
+    if (rs.length !== p.count) return fail("COUNT_MISMATCH", p);
+    if (rs.length && (rs[0].payload.seq !== p.from_seq || rs[rs.length - 1].payload.seq !== p.to_seq)) return fail("RANGE_MISMATCH", p);
+    const chain = await verifyReceiptChain(rs, { keys: options.keys, publicKey: options.publicKey, prev: p.prev ?? null });
+    if (!chain.valid) return fail(chain.reason, p);
+    if ((chain.head ?? p.prev ?? null) !== (p.head ?? null)) return fail("HEAD_MISMATCH", p);
+    if (await merkleRoot(await Promise.all(rs.map(r => receiptHash(r)))) !== p.merkle_root) return fail("ROOT_MISMATCH", p);
+  }
   return { valid: true, payload: p };
 }
 

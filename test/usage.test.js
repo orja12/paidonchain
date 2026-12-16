@@ -105,3 +105,17 @@ test("DELETE /v1/account: needs confirmation, wipes the account object and the k
   assert.equal((await (await l.fetch("https://ledger.internal/list")).json()).total, 0);
   assert.equal((await (await l.fetch("https://ledger.internal/billing/state")).json()).billing.plan, "free");
 });
+
+test("a per-request usage cache is never persisted with the account record", async () => {
+  // regression: saving the account (for example when its public reference is created) after billing
+  // used to store usageNow, and later requests then served that stale usage
+  const store = new Map();
+  const env = { KV: { get: async k => store.get(k) ?? null, put: async (k, v) => store.set(k, v), delete: async k => store.delete(k) } };
+  const W = (await import("../worker/index.js")).default;
+  const r = await W.fetch(new Request("https://api.test/v1/keys", { method: "POST", headers: { "cf-connecting-ip": "6.6.6.6" } }), env);
+  const key = (await r.json()).api_key;
+  const id = [...store.keys()].find(k => k.startsWith("poc:acct:"));
+  store.set(id, JSON.stringify({ ...JSON.parse(store.get(id)), usageNow: { free_used: 999 } }));   // an old, polluted record
+  const u = await (await W.fetch(new Request("https://api.test/v1/usage", { headers: { authorization: "Bearer " + key } }), env)).json();
+  assert.notEqual(u.free_used, 999);
+});
