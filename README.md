@@ -107,7 +107,7 @@ app.use("/api/*", paywall({ apiKey: env.POC_KEY, price: "0.01", to: "0xYourAddre
 ```
 
 - **Agents:** prepaid meters (top up once, debit per call with spend tokens) and an MCP server: `npx -y -p paidonchain paidonchain-mcp` ([guide](https://paidonchain.dev/docs/agents-pay-per-request)).
-- **MCP Registry:** metadata for the official registry is in `server.json` (name `io.github.orja12/paidonchain`); any MCP client can start the server with `npx -y paidonchain`.
+- **MCP Registry:** listed in the official registry as `io.github.orja12/paidonchain` (metadata in `server.json`); any MCP client can start the server with `npx -y paidonchain`.
 - **x402:** `paidonchain/x402` builds x402 payment requirements and verifies a facilitator's settlement on-chain; PaidOnChain never settles or relays ([docs](https://paidonchain.dev/docs/smart-accounts-x402#x402)).
 - **Tests:** `verifyPayment({ chain: "mock", mock: createMockChain(), ... })` runs the real verifier against an in-memory chain ([docs](https://paidonchain.dev/docs/library#testing-with-the-mock-chain)).
 - **Audits:** version 2 receipts are hash-chained per account; `checkStatement()` verifies a signed month offline ([receipts](https://paidonchain.dev/docs/receipts#journal-and-statements)).

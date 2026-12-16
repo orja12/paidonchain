@@ -275,6 +275,7 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 ## Shipped
 
 - **Paid plans (December 2026):** Pro ($29 per 30 days) and Business (by quote), paid with non-custodial stablecoin checkout; self-service account deletion
+- **MCP Registry (December 2026):** \`paidonchain-mcp\` listed as \`io.github.orja12/paidonchain\` (library 0.5.1, on npm)
 - **Library 0.5.0 (on npm):** receipt v2 with journal and statements, Hono / Express / Next.js middleware, \`paidonchain-mcp\`, \`paidonchain/x402\` and the mock chain
 - **Library 0.4.0:** \`verifyWebhook\`, \`signWebhook\` and \`parseSignatureHeader\` with TypeScript types
 - **Hosted API (December 2026):** merchant console and key rotation (beta); hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
@@ -308,10 +309,10 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
-## v0.5.1 (2026-12-16)
+## v0.5.1 (2026-12-16, on npm)
 
 **Packaging only (no API or behaviour changes)**
-- \`mcpName\` in \`package.json\` and a \`server.json\` so \`paidonchain-mcp\` can be listed in the official MCP Registry as \`io.github.orja12/paidonchain\`
+- \`mcpName\` in \`package.json\` and a \`server.json\` for the official MCP Registry; \`paidonchain-mcp\` is listed there as [\`io.github.orja12/paidonchain\`](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.orja12/paidonchain) (any MCP client: \`npx -y paidonchain\`)
 
 **Site**
 - Playground: a statement & receipt-chain verifier (panel 3) checks version 2 receipts, their hash chain and signed monthly statements in the browser, with a demo month and a tamper button ([try it](/playground#audit))
