@@ -12,17 +12,17 @@ export const PLANS = {
   free: {
     name: "Free", purchasable: false, priceMonthly: 0,
     verificationsPerMonth: 100, webhookEndpoints: 3, activeWatches: 25, activeCheckouts: 25,
-    eventRetention: 500, deliveryLogRetention: 200, meterPayers: 5, debitsPerMonth: 10000,
+    eventRetention: 500, deliveryLogRetention: 200, meterPayers: 5, debitsPerMonth: 10000, streams: 1,
   },
   pro: {
     name: "Pro", purchasable: true, priceMonthly: "29",
     verificationsPerMonth: 50000, webhookEndpoints: 10, activeWatches: 1000, activeCheckouts: 1000,
-    eventRetention: 10000, deliveryLogRetention: 5000, meterPayers: 10000, debitsPerMonth: 1000000,
+    eventRetention: 10000, deliveryLogRetention: 5000, meterPayers: 10000, debitsPerMonth: 1000000, streams: 5,
   },
   business: {
     name: "Business", purchasable: false, priceFrom: "149",   // custom quote: high volume, custom terms
     verificationsPerMonth: null, webhookEndpoints: 50, activeWatches: 10000, activeCheckouts: 10000,
-    eventRetention: 100000, deliveryLogRetention: 50000, meterPayers: 100000, debitsPerMonth: null,
+    eventRetention: 100000, deliveryLogRetention: 50000, meterPayers: 100000, debitsPerMonth: null, streams: 20,
   },
 };
 

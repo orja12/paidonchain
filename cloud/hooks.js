@@ -14,11 +14,13 @@ import { Finality } from "./finality.js";
 
 export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.reverted", "payment.finality_unresolved", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired",
   "checkout.paid", "checkout.expired", "checkout.reverted", "checkout.renewal_due",
-  "meter.topped_up", "meter.topup_reverted",
+  "meter.topped_up", "meter.topup_reverted", "webhook.endpoint_failing", "webhook.endpoint_disabled",
   "billing.plan_activated", "billing.renewal_due", "billing.grace_started", "billing.downgraded", "billing.cancelled", "ping"];
 export const EVENT_API_VERSION = "2026-12-15";
 const RETRY_DELAYS_S = [10, 60, 300, 1800, 7200, 21600];   // 7 attempts over about 8.6 hours
 const DISABLE_AFTER_FAILURES = 15;                           // consecutive failed attempts
+const WARN_AFTER_FAILURES = 5;                               // webhook.endpoint_failing goes out once at this count
+const STREAM_MAX_MS = 5 * 60_000, STREAM_HEARTBEAT_MS = 15_000, STREAM_BACKLOG = 500;
 const MAX_WATCHES_PER_RUN = 6, MAX_DELIVERIES_PER_RUN = 10;   // keeps each alarm well under subrequest limits
 const LEASE_MS = 60_000;
 const DELIVERY_TIMEOUT_MS = 10_000;
@@ -60,6 +62,11 @@ export class Hooks {
     this.sql.exec("CREATE INDEX IF NOT EXISTS watches_due ON watches (status, next_check_at)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, type TEXT NOT NULL, created_at INTEGER NOT NULL, body TEXT NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS events_time ON events (created_at DESC)");
+    // per-account event sequence: a cursor for GET /v1/events?after= and the stream
+    try { this.sql.exec("ALTER TABLE events ADD COLUMN seq INTEGER"); } catch { /* column exists */ }
+    this.sql.exec("CREATE INDEX IF NOT EXISTS events_seq ON events (seq)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS hook_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)");
+    this.streams = new Set();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS deliveries (
       id TEXT PRIMARY KEY, event_id TEXT NOT NULL, endpoint_id TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
       next_at INTEGER NOT NULL, last_code INTEGER, last_error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
@@ -108,30 +115,73 @@ export class Hooks {
   }
 
   // ---------- events ----------
-  async emit(type, data, { onlyEndpoint = null, retention = 500 } = {}) {
-    const now = Date.now(), id = rid("evt");
-    const event = { id, type, created_at: iso(now), api_version: EVENT_API_VERSION, data };
-    this.sql.exec("INSERT INTO events (id, type, created_at, body) VALUES (?, ?, ?, ?)", id, type, now, JSON.stringify(event));
-    this.queue(event, onlyEndpoint);
+  nextSeq() {
+    const cur = this.one("SELECT v FROM hook_meta WHERE k = 'event_seq'")?.v ?? (this.one("SELECT MAX(seq) AS m FROM events")?.m ?? 0);
+    this.sql.exec("INSERT OR REPLACE INTO hook_meta (k, v) VALUES ('event_seq', ?)", cur + 1);
+    return cur + 1;
+  }
+  async emit(type, data, { onlyEndpoint = null, retention = 500, excludeEndpoint = null } = {}) {
+    const now = Date.now(), id = rid("evt"), seq = this.nextSeq();
+    const event = { id, seq, type, created_at: iso(now), api_version: EVENT_API_VERSION, data };
+    this.sql.exec("INSERT INTO events (id, type, created_at, body, seq) VALUES (?, ?, ?, ?, ?)", id, type, now, JSON.stringify(event), seq);
+    this.broadcast(event);
+    this.queue(event, onlyEndpoint, excludeEndpoint);
     // retention: keep the newest events and their delivery log
-    const cut = this.one("SELECT created_at FROM events ORDER BY created_at DESC LIMIT 1 OFFSET ?", retention);
-    if (cut) { this.sql.exec("DELETE FROM deliveries WHERE event_id IN (SELECT id FROM events WHERE created_at <= ?) AND status != 'pending'", cut.created_at); this.sql.exec("DELETE FROM events WHERE created_at <= ? AND id NOT IN (SELECT event_id FROM deliveries WHERE status = 'pending')", cut.created_at); }
+    // by seq, not by time: events emitted in the same millisecond must not be cut together
+    const cut = this.one("SELECT seq, created_at FROM events WHERE seq IS NOT NULL ORDER BY seq DESC LIMIT 1 OFFSET ?", retention);
+    if (cut) {
+      const old = "(seq <= ? OR (seq IS NULL AND created_at <= ?))";
+      this.sql.exec(`DELETE FROM deliveries WHERE event_id IN (SELECT id FROM events WHERE ${old}) AND status != 'pending'`, cut.seq, cut.created_at);
+      this.sql.exec(`DELETE FROM events WHERE ${old} AND id NOT IN (SELECT event_id FROM deliveries WHERE status = 'pending')`, cut.seq, cut.created_at);
+    }
     if (data && data.checkout_id) await this.checkouts.onEvent(type, data);
     await this.schedule();
     return event;
   }
-  queue(event, onlyEndpoint) {
+  queue(event, onlyEndpoint, excludeEndpoint = null) {
     const now = Date.now();
     const eps = onlyEndpoint ? this.rows("SELECT * FROM endpoints WHERE id = ? AND status = 'active'", onlyEndpoint) : this.rows("SELECT * FROM endpoints WHERE status = 'active'");
     let n = 0;
     for (const e of eps) {
       const ev = JSON.parse(e.events);
       if (!onlyEndpoint && !ev.includes("*") && !ev.includes(event.type)) continue;
+      if (e.id === excludeEndpoint) continue;
       this.sql.exec("INSERT INTO deliveries (id, event_id, endpoint_id, status, next_at, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?, ?)", rid("dlv"), event.id, e.id, now, now, now);
       n++;
     }
     return n;
   }
+  /** Events in order after a cursor (seq). `gap` is true when older events were already dropped by retention. */
+  eventsAfter(after = 0, limit = 100, type = null) {
+    const n = Math.min(Math.max(Number(limit) || 100, 1), STREAM_BACKLOG), a = Math.max(Number(after) || 0, 0);
+    const rows = type ? this.rows("SELECT body FROM events WHERE seq > ? AND type = ? ORDER BY seq LIMIT ?", a, type, n) : this.rows("SELECT body FROM events WHERE seq > ? ORDER BY seq LIMIT ?", a, n);
+    const events = rows.map(x => JSON.parse(x.body));
+    const oldest = this.one("SELECT MIN(seq) AS m FROM events")?.m;
+    const latest = this.one("SELECT v FROM hook_meta WHERE k = 'event_seq'")?.v ?? 0;
+    return { events, next_after: events.length ? events[events.length - 1].seq : Math.max(a, 0), latest_seq: latest, gap: oldest != null && a > 0 && a + 1 < oldest };
+  }
+
+  // ---------- live stream (server-sent events) ----------
+  /** Open an SSE stream: the backlog after `after`, then every new event as it happens. Closed after 5 minutes (reconnect with Last-Event-ID). */
+  stream(after, maxStreams = 1) {
+    if (this.streams.size >= maxStreams) return new Response(JSON.stringify({ ok: false, code: "LIMIT_REACHED", error: `Your plan allows ${maxStreams} open streams.` }), { status: 429, headers: { "content-type": "application/json" } });
+    const { readable, writable } = new TransformStream();
+    const w = writable.getWriter(), enc = new TextEncoder();
+    const client = { send: s => w.write(enc.encode(s)).catch(() => close()) };
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; clearInterval(beat); clearTimeout(end); this.streams.delete(client); w.close().catch(() => {}); };
+    const beat = setInterval(() => client.send(": keep-alive\n\n"), STREAM_HEARTBEAT_MS);
+    const end = setTimeout(close, STREAM_MAX_MS);
+    beat.unref?.(); end.unref?.();
+    this.streams.add(client);
+    client.send("retry: 3000\n\n");
+    const { events, gap } = this.eventsAfter(after, STREAM_BACKLOG);
+    if (gap) client.send("event: gap\ndata: {\"note\":\"older events were dropped by retention; resync with GET /v1/events\"}\n\n");
+    for (const e of events) client.send(`id: ${e.seq}\nevent: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+    return new Response(readable, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+  }
+  broadcast(event) { for (const c of this.streams) c.send(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); }
+
   listEvents(limit = 50, type = null) {
     const n = Math.min(Number(limit) || 50, 200);
     const r = type ? this.rows("SELECT body FROM events WHERE type = ? ORDER BY created_at DESC, rowid DESC LIMIT ?", type, n) : this.rows("SELECT body FROM events ORDER BY created_at DESC, rowid DESC LIMIT ?", n);
@@ -285,7 +335,8 @@ export class Hooks {
       try {
         const res = await fetch(ep.url, { method: "POST", redirect: "manual", signal: ctrl.signal, headers: {
           "content-type": "application/json", "user-agent": "PaidOnChain-Webhooks/1", "paidonchain-signature": sig,
-          "paidonchain-event": event.type, "paidonchain-event-id": event.id, "paidonchain-delivery": d.id }, body: ev.body });
+          "paidonchain-event": event.type, "paidonchain-event-id": event.id, "paidonchain-delivery": d.id,
+          ...(event.seq != null ? { "paidonchain-event-seq": String(event.seq) } : {}), "idempotency-key": event.id }, body: ev.body });
         code = res.status;
         if (res.status < 200 || res.status >= 300) error = "HTTP " + res.status;
       } finally { clearTimeout(timer); }
@@ -303,6 +354,10 @@ export class Hooks {
     if (failures >= DISABLE_AFTER_FAILURES) {
       this.sql.exec("UPDATE endpoints SET status = 'disabled', disabled_reason = ? WHERE id = ?", `${failures} consecutive failed deliveries; re-enable it once the endpoint works`, ep.id);
       this.sql.exec("UPDATE deliveries SET status = 'skipped', updated_at = ? WHERE endpoint_id = ? AND status = 'pending'", now, ep.id);
+      await this.emit("webhook.endpoint_disabled", { endpoint_id: ep.id, url: ep.url, consecutive_failures: failures, last_error: error, last_status_code: code });
+    } else if (failures === WARN_AFTER_FAILURES) {
+      // tell the other endpoints (and the stream / events cursor), not the one that is failing
+      await this.emit("webhook.endpoint_failing", { endpoint_id: ep.id, url: ep.url, consecutive_failures: failures, disables_after: DISABLE_AFTER_FAILURES, last_error: error, last_status_code: code }, { excludeEndpoint: ep.id });
     }
   }
 
@@ -327,7 +382,9 @@ export class Hooks {
     await this.finality.run(now);
     await this.checkouts.run(now);
     await this.billing.run(now);
-    // deliveries created during this run go out on the next alarm (at least 1 s later)
+    // events created during this run are delivered now (first attempt), not on the next alarm
+    const sent = new Set();
+    for (const d of this.rows("SELECT * FROM deliveries WHERE status = 'pending' AND attempt = 0 AND next_at <= ? ORDER BY next_at LIMIT ?", Date.now(), MAX_DELIVERIES_PER_RUN)) { if (!sent.has(d.id)) { sent.add(d.id); await this.deliver(d); } }
     await this.ctx.storage.deleteAlarm();
     await this.schedule();
   }

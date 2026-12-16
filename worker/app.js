@@ -453,6 +453,22 @@ export default {
         return err("METHOD_NOT_ALLOWED", "Use GET /v1/claims or POST /v1/claims/release", 405, rid);
       }
 
+      // ---- live event stream (server-sent events from the account object) ----
+      if (path === "/v1/stream") {
+        if (req.method !== "GET") return err("METHOD_NOT_ALLOWED", "Use GET", 405, rid);
+        const ledger = ledgerFor(env, aidOf(acct));
+        if (!ledger) return err("WEBHOOKS_UNAVAILABLE", "Events are not enabled on this deployment.", 501, rid);
+        const after = req.headers.get("last-event-id") ?? url.searchParams.get("after") ?? "0";
+        if (!/^\d{1,15}$/.test(after)) return err("BAD_CURSOR", "after / Last-Event-ID must be an event seq", 400, rid);
+        let limits;
+        try { limits = limitsFor(await usageOf(env, acct)); } catch { return err("WEBHOOKS_UNAVAILABLE", "Account data unavailable. Retry.", 503, rid); }
+        try {
+          const r = await ledger.raw(`/hooks/stream?after=${after}&max=${limits.streams ?? 1}`);
+          if (r.status === 429) { const j = await r.json(); return err(j.code, j.error, 429, rid); }
+          return new Response(r.body, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-request-id": rid, "access-control-allow-origin": "*" } });
+        } catch { return err("WEBHOOKS_UNAVAILABLE", "Stream unavailable. Retry.", 503, rid); }
+      }
+
       // ---- prepaid meters for agents (cloud/meters.js, AGPL-3.0-only) ----
       const mm = path.match(/^\/v1\/meters(?:\/([^/]+))?(?:\/(topups|debit|tokens))?(?:\/(spt_[0-9a-f]{20}))?(?:\/(revoke))?$/);
       if (mm || path === "/v1/meter-settings") {
@@ -612,7 +628,9 @@ export default {
             if (id && action === "deliveries" && req.method === "GET") return out(await ledger.hooks(`endpoints/deliveries?id=${id}&limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}`));
           }
           if (kind === "events") {
-            if (!id && req.method === "GET") return out(await ledger.hooks(`events?limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}` + (url.searchParams.get("type") ? `&type=${encodeURIComponent(url.searchParams.get("type"))}` : "")));
+            const after = url.searchParams.get("after");
+            if (after != null && !/^\d{1,15}$/.test(after)) return err("BAD_CURSOR", "after must be an event seq (a non-negative integer)", 400, rid);
+            if (!id && req.method === "GET") return out(await ledger.hooks(`events?limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}` + (url.searchParams.get("type") ? `&type=${encodeURIComponent(url.searchParams.get("type"))}` : "") + (after != null ? `&after=${after}` : "")));
             if (id && action === "replay" && req.method === "POST") {
               const { body: b, error } = await readJson(req);
               if (error) return err(error[0], error[1], error[2], rid);

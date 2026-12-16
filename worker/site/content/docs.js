@@ -178,7 +178,8 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 400 | \`BRIDGED_TOKEN\` | the token is a bridged/pegged representation; pass \`allow_bridged: true\` to accept it |
 | 401 | \`UNAUTHORIZED\` | missing or unknown API key |
 | 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
-| 400 | \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\` | [webhooks and watches](/docs/webhooks) input |
+| 400 | \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\`, \`BAD_CURSOR\` | [webhooks and watches](/docs/webhooks) input (\`BAD_CURSOR\`: \`after\` / \`Last-Event-ID\` is not an event seq) |
+| 429 | \`LIMIT_REACHED\` | \`GET /v1/stream\`: too many open streams for the plan |
 | 403 | \`LIMIT_REACHED\` | plan limit for endpoints or active watches |
 | 404 | \`NOT_FOUND\` | unknown route |
 | 405 | \`METHOD_NOT_ALLOWED\` | wrong HTTP method for a claims route |
@@ -233,6 +234,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`POST /v1/claims/release\` | key | \`{ "chain", "tx" }\`: remove a claim (refunds, tests) |
 | \`/v1/checkouts\`, \`/pay/{id}\` | key / public | hosted, non-custodial checkout: see [Hosted checkout](/docs/checkout) |
 | \`/v1/webhooks\`, \`/v1/events\`, \`/v1/watches\` | key | signed webhooks and the confirmation watcher: see [Webhooks & watches](/docs/webhooks) |
+| \`GET /v1/events?after=<seq>\`, \`GET /v1/stream\` | key | ordered event cursor and server-sent events stream: see [ordered events](/docs/webhooks#ordered-events-cursor-and-live-stream) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
 
 ## Limits

@@ -111,7 +111,8 @@ export class Ledger {
       case "/hooks/endpoints/enable": out = this.hooks.enableEndpoint(body.id); break;
       case "/hooks/endpoints/deliveries": out = { deliveries: this.hooks.deliveriesFor(q.get("id"), q.get("limit")) }; break;
       case "/hooks/endpoints/test": out = this.hooks.listEndpoints().some(e => e.id === body.id) ? { event: await this.hooks.emit("ping", { message: "Test delivery from PaidOnChain" }, { onlyEndpoint: body.id }) } : { error: ["NOT_FOUND", "No such webhook endpoint"] }; break;
-      case "/hooks/events": out = { events: this.hooks.listEvents(q.get("limit"), q.get("type")) }; break;
+      case "/hooks/events": out = q.get("after") != null ? this.hooks.eventsAfter(q.get("after"), q.get("limit"), q.get("type")) : { events: this.hooks.listEvents(q.get("limit"), q.get("type")) }; break;
+      case "/hooks/stream": return this.hooks.stream(q.get("after"), Number(q.get("max")) || 1);
       case "/hooks/events/replay": out = await this.hooks.replay(body.id, body.endpoint_id ?? null); break;
       case "/hooks/watches/add": out = await this.hooks.addWatch(body.spec, body.limit); break;
       case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
@@ -177,6 +178,8 @@ export function ledgerFor(env, accountId) {
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
     deleteAll: () => call("/account/delete", {}),
+    /** The raw response (for streams). */
+    raw: path => stub.fetch("https://ledger.internal" + path),
     checkouts: (path, body) => call("/checkouts" + (!path ? "" : path.startsWith("?") ? path : "/" + path), body),
     list: (limit, before) => call(`/list?limit=${encodeURIComponent(limit ?? 50)}` + (before != null ? `&before=${encodeURIComponent(before)}` : "")),
   };

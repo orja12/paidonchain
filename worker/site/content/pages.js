@@ -355,7 +355,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 **Hosted API: webhooks and confirmation watcher (beta)**
 - \`POST /v1/watches\`: watch a transaction until it confirms (or finalizes); one verification per watch
 - Ed25519-signed webhooks (\`payment.detected\`, \`confirmed\`, \`finalized\`, \`overpaid\`, \`underpaid\`, \`failed\`, \`expired\`), verified with the public JWKS, no shared secret
-- Retries with back-off (7 attempts), delivery log, replay, auto-disable after 15 consecutive failures, \`GET /v1/events\` for polling
+- Retries with back-off (7 attempts), delivery log, replay, auto-disable after 15 consecutive failures, ordered \`GET /v1/events?after=\` cursor, \`GET /v1/stream\` (server-sent events), endpoint warning and disable events
 - Plan limits enforced in one place; Free: 3 endpoints, 25 active watches
 
 **Hosted API: checkout (beta)**

@@ -78,6 +78,31 @@ Every event has the same envelope; \`data.result\` is the [verification result](
 
 Recent events are also available without webhooks: \`GET /v1/events?type=payment.confirmed\`.
 
+## Ordered events, cursor and live stream
+
+Every event carries \`seq\`, a number that increases by one for each event on your account. Use it as a cursor, so nothing is missed between restarts:
+
+\`\`\`bash
+curl "https://paidonchain.dev/v1/events?after=1041&limit=100" -H "authorization: Bearer poc_…"
+# { "ok": true, "events": [ { "seq": 1042, … }, … ], "next_after": 1141, "latest_seq": 1187, "gap": false }
+\`\`\`
+
+- With \`after\`, events come oldest first; store \`next_after\` and pass it next time. Without \`after\`, the newest events come first, as before.
+- \`gap: true\` means events after your cursor were already dropped by retention (the latest 500 on Free). Resync from your own records, then continue from \`latest_seq\`.
+- \`BAD_CURSOR\` (400): \`after\` is not a non-negative integer.
+
+For a live feed without a public endpoint, open the **server-sent events** stream:
+
+\`\`\`js
+const res = await fetch("https://paidonchain.dev/v1/stream", { headers: { authorization: "Bearer poc_…", "last-event-id": lastSeq } });
+// text/event-stream: "id: <seq>\\nevent: <type>\\ndata: <event JSON>\\n\\n", a keep-alive comment every 15 s
+\`\`\`
+
+- It first sends every event after \`Last-Event-ID\` (or \`?after=\`), up to 500, then new events as they happen.
+- A stream closes after 5 minutes; reconnect with the last \`id\` you received. An \`event: gap\` line means the same as \`gap: true\` above.
+- Open streams per account: Free 1, Pro 5, Business 20 (\`LIMIT_REACHED\`, 429, beyond that).
+- Signed webhooks stay the system of record: the stream is unsigned and best-effort, so verify receipts or re-read \`GET /v1/events\` before acting on money.
+
 ## Verify the signature
 
 Each delivery carries \`paidonchain-signature: t=<unix seconds>,kid=<key id>,v1=<base64url>\`, an Ed25519 signature over \`"paidonchain-webhook-v1\\n" + t + "\\n" + <raw body>\`, made with the same key that signs receipts. There is no shared secret to leak: verify with the public keys at [/.well-known/paidonchain-keys.json](/.well-known/paidonchain-keys.json).
@@ -107,13 +132,14 @@ async function verify(body, header, jwks) {
 }
 \`\`\`
 
-Use the **raw** body: re-serialized JSON will not match. Treat \`event.id\` as an idempotency key, because retries and replays can deliver an event more than once.
+Use the **raw** body: re-serialized JSON will not match. Treat \`event.id\` as an idempotency key, because retries and replays can deliver an event more than once. Each delivery also sends it as the \`Idempotency-Key\` header, with \`paidonchain-event-seq\` for ordering.
 
 ## Delivery, retries and limits
 
 - Your endpoint must answer **2xx within 10 seconds**. Redirects are not followed.
 - Failed deliveries are retried after 10 s, 1 min, 5 min, 30 min, 2 h and 6 h (7 attempts), then marked \`failed\`.
-- After **15 consecutive failed attempts** the endpoint is **disabled** and its queue skipped. Fix it, then \`POST /v1/webhooks/{id}/enable\` and replay what you missed with \`POST /v1/events/{event_id}/replay\`.
+- After **5 consecutive failed attempts** a \`webhook.endpoint_failing\` event goes to your other endpoints, the stream and \`GET /v1/events\`.
+- After **15 consecutive failed attempts** the endpoint is **disabled** and its queue skipped; \`webhook.endpoint_disabled\` is emitted. Fix it, then \`POST /v1/webhooks/{id}/enable\` and replay what you missed with \`POST /v1/events/{event_id}/replay\`.
 - The watcher checks about every block at first (10 s on most chains, 24 s on Ethereum, 2 min on Bitcoin) and backs off to at most 10 minutes.
 - Free plan: 3 endpoints, 25 active watches, the latest 500 events and their delivery log.
 
@@ -127,11 +153,13 @@ Use the **raw** body: re-serialized JSON will not match. Treat \`event.id\` as a
 | \`POST /v1/webhooks/{id}/test\` | send a \`ping\` event |
 | \`POST /v1/webhooks/{id}/enable\` | re-enable a disabled endpoint |
 | \`GET /v1/webhooks/{id}/deliveries\` | delivery log: attempts, status codes, errors, next retry |
-| \`GET /v1/events?limit=&type=\` | recent events |
+| \`GET /v1/events?limit=&type=\` | recent events, newest first |
+| \`GET /v1/events?after=<seq>&limit=\` | events after a cursor, oldest first (\`next_after\`, \`latest_seq\`, \`gap\`) |
+| \`GET /v1/stream\` | server-sent events (\`Last-Event-ID\` or \`?after=\`) |
 | \`POST /v1/events/{id}/replay\` | queue an event again (\`{ "endpoint_id" }\` optional) |
 | \`POST /v1/watches\` | watch a transaction |
 | \`GET /v1/watches?status=\` · \`GET /v1/watches/{id}\` | watches and their last result |
 | \`POST /v1/watches/{id}/cancel\` | stop watching |
 
-Errors: \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\` (400), \`LIMIT_REACHED\` (403), \`NOT_FOUND\` (404), \`WEBHOOKS_UNAVAILABLE\` (501/503), plus the [/v1/verify errors](/docs/api#errors-http-4xx-5xx) for watch fields. None are billed.
+Errors: \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\`, \`BAD_CURSOR\` (400), \`LIMIT_REACHED\` (403), \`NOT_FOUND\` (404), \`WEBHOOKS_UNAVAILABLE\` (501/503), plus the [/v1/verify errors](/docs/api#errors-http-4xx-5xx) for watch fields. None are billed.
 ` };
