@@ -24,3 +24,20 @@ class_name = "Ledger"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Ledger"]
+
+# Observability (Workers Paid): kept in sync with the dashboard settings.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = false
+
+# Real-time Issues (the dashboard's issue detection).
+[observability.issues]
+enabled = true
