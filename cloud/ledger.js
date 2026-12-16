@@ -12,6 +12,7 @@ import { Journal } from "./journal.js";
 import { Meters } from "./meters.js";
 import { Addresses, addressSpec } from "./addresses.js";
 import { Risk } from "./risk.js";
+import { Reconcile } from "./reconcile.js";
 
 const MAX_LIST = 100;
 
@@ -41,7 +42,8 @@ export class Ledger {
     this.usage = new Usage(this.ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
     this.meters = new Meters(this.ctx, this.env, this);       // prepaid balances for agents (top up once, debit per call)
     this.risk = new Risk(this.ctx, this.env, this);             // non-blocking, evidence-backed risk signals
-    this.addresses = new Addresses(this.ctx, this.env, this);   // server-side watching of the merchant's own addresses
+    this.addresses = new Addresses(this.ctx, this.env, this);
+    this.reconcile = new Reconcile(this.ctx, this.env, this);   // reconciliation ledger, month close, exports   // server-side watching of the merchant's own addresses
     this.hooks.addresses = this.addresses;
   }
 
@@ -144,6 +146,9 @@ export class Ledger {
       case "/addresses/get": out = this.addresses.get(q.get("id")); break;
       case "/addresses/delete": out = await this.addresses.remove(body.id); break;
       case "/addresses/transfers": out = { transfers: this.addresses.transfers({ status: q.get("status"), address_id: q.get("address_id"), limit: q.get("limit") }) }; break;
+      case "/addresses/match": out = await this.addresses.manualMatch(body.id, body.order_id); break;
+      case "/reconcile/report": out = this.reconcile.report(body.period, { valuationOpts: body.valuation }); break;
+      case "/reconcile/export": out = this.reconcile.exportCsv(body.period, body.format, body.valuation); if (out.report) delete out.report; break;
       case "/addresses/settings/get": out = { settings: this.addresses.settingsOut() }; break;
       case "/addresses/settings/set": out = { settings: this.addresses.setSettings(body.settings) }; break;
       case "/account/delete": await this.wipe(); out = { deleted: true }; break;
@@ -190,6 +195,7 @@ export function ledgerFor(env, accountId) {
     meters: (path, body) => call("/meters/" + path, body),
     addresses: (path, body) => call("/addresses/" + path, body),
     risk: (path, body) => call("/risk/" + path, body),
+    reconcile: (path, body) => call("/reconcile/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
     deleteAll: () => call("/account/delete", {}),

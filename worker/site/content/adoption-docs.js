@@ -303,7 +303,7 @@ PaidOnChain plans are **flat monthly prices with included caps**, never a percen
 |---|---|---|
 | Free | $0 | 100 verifications a month, 3 webhook endpoints, 25 active watches, 25 open checkouts, 5 metered payers and 10,000 meter debits a month, 3 watched addresses scanned every 2 minutes, 1 open event stream |
 | Pro | $29 / month | 50,000 verifications a month, 10 webhook endpoints, 1,000 active watches, 1,000 open checkouts, 10,000 metered payers and 1,000,000 meter debits a month, 100 watched addresses scanned every 30 seconds, 5 open event streams, longer event history |
-| Business | from $149 / month | custom quote for high volume or custom terms; no monthly verification or meter debit cap; 1,000 watched addresses scanned every 15 seconds, 20 open event streams |
+| Business | from $149 / month | custom quote for high volume or custom terms; no monthly verification or meter debit cap; 1,000 watched addresses scanned every 15 seconds, 20 open event streams, Xero / QuickBooks / Fiken exports |
 
 Buy Pro from the [console](/console#billing) or with \`POST /v1/billing/upgrade\`; \`GET /v1/billing\` tells you whether buying is open (\`open\`). A deployment that has not enabled billing answers \`BILLING_NOT_OPEN\` and keeps every account on Free. Prepaid credits (\`POST /v1/credits\`) keep working on every plan.
 

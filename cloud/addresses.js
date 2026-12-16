@@ -164,6 +164,17 @@ export class Addresses {
     return this.rows(`SELECT * FROM transfers ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY detected_at DESC LIMIT ?`, ...b, n).map(t => this.transferOut(t));
   }
 
+  /** Month close: bind an unmatched transfer to an order by hand. Claims (chain, tx) from the stored verification. */
+  async manualMatch(id, orderId) {
+    const t = this.one("SELECT * FROM transfers WHERE id = ?", id);
+    if (!t) return { error: ["NOT_FOUND", "No such transfer"] };
+    if (t.status !== "unmatched") return { error: ["BAD_STATE", `Only unmatched transfers can be matched by hand (this one is ${t.status})`] };
+    const c = this.ledger.claim({ chain: t.chain, tx: t.tx, order_id: orderId, result: JSON.parse(t.result || "{}"), receipt: null });
+    if (c.status === "conflict") { await this.ledger.risk?.reusedTx({ chain: t.chain, tx: t.tx, attempted: orderId, existing: c.claim, via: "manual_match" }); return { error: ["ALREADY_CLAIMED", `This transaction was already claimed by order_id "${c.claim.order_id}"`] }; }
+    this.done(t, "matched", { kind: "manual", ref: orderId });
+    return { transfer: this.transferOut(this.one("SELECT * FROM transfers WHERE id = ?", id)), claim: c.claim };
+  }
+
   nextDue() {
     const a = this.one("SELECT MIN(s.next_scan_at) AS t FROM address_scans s WHERE EXISTS (SELECT 1 FROM watched_addresses w WHERE w.chain = s.chain AND w.status = 'active')")?.t;
     const b = this.one("SELECT MIN(next_try_at) AS t FROM transfers WHERE status = 'pending'")?.t;

@@ -14,6 +14,7 @@ import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
 import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt, buildLegacyReceipt, receiptPayload, REQUEST_DIGEST } from "./core.js";
 import { UNITS as METER_UNITS, PAYER_ID } from "../cloud/meters.js";
 import { validRpcUrl } from "../cloud/addresses.js";
+import { parseRates, EXPORT_FORMATS } from "../cloud/reconcile.js";
 import { verifyX402Settlement, decodeSettlementHeader, decodePaymentHeader } from "../src/middleware/x402.js";
 export { rpcFor, normTx } from "./core.js";
 
@@ -554,6 +555,45 @@ const APP = {
           if (id && req.method === "DELETE") { const r = await ledger.addresses("delete", { id }); return r.error ? err(r.error[0], r.error[1], 404, rid) : json({ ok: true, ...r, request_id: rid }, 200, rid); }
           return err("METHOD_NOT_ALLOWED", "Use GET, POST or DELETE", 405, rid);
         } catch { return err("ADDRESSES_UNAVAILABLE", "Address watching is temporarily unavailable. Retry.", 503, rid); }
+      }
+
+      // ---- reconciliation, month close and accounting exports (cloud/reconcile.js, AGPL-3.0-only) ----
+      const tm = path.match(/^\/v1\/transfers\/(trf_[0-9a-f]{20})\/match$/);
+      if (path === "/v1/reconciliation" || path === "/v1/exports" || tm) {
+        const ledger = ledgerFor(env, aidOf(acct));
+        if (!ledger) return err("RECONCILIATION_UNAVAILABLE", "Reconciliation is not enabled on this deployment.", 501, rid);
+        try {
+          if (tm) {
+            if (req.method !== "POST") return err("METHOD_NOT_ALLOWED", "Use POST", 405, rid);
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            if (!(typeof b.order_id === "string" && /^[\x20-\x7E]{1,128}$/.test(b.order_id))) return err("BAD_ORDER_ID", "order_id must be 1-128 printable ASCII characters", 400, rid);
+            const r = await ledger.addresses("match", { id: tm[1], order_id: b.order_id });
+            if (r.error) return err(r.error[0], r.error[1], { NOT_FOUND: 404, ALREADY_CLAIMED: 409, BAD_STATE: 409 }[r.error[0]] || 400, rid);
+            return json({ ok: true, ...r, request_id: rid }, 200, rid);
+          }
+          if (req.method !== "GET") return err("METHOD_NOT_ALLOWED", "Use GET", 405, rid);
+          const period = url.searchParams.get("period") || new Date().toISOString().slice(0, 7);
+          const currency = (url.searchParams.get("currency") || "USD").toUpperCase();
+          if (!/^[A-Z]{3}$/.test(currency)) return err("BAD_CURRENCY", "currency must be a 3-letter code (ISO 4217)", 400, rid);
+          const v = parseRates(url.searchParams, currency);
+          if (v.error) return err(v.error[0], v.error[1], 400, rid);
+          if (path === "/v1/reconciliation") {
+            const r = await ledger.reconcile("report", { period, valuation: v });
+            if (r.error) return err(r.error[0], r.error[1], r.error[0] === "TOO_LARGE" ? 413 : 400, rid);
+            return json({ ok: true, ...r, statement_url: `${url.origin}/v1/statements/${period}`, request_id: rid }, 200, rid);
+          }
+          const format = url.searchParams.get("format") || "csv";
+          if (!EXPORT_FORMATS.includes(format)) return err("BAD_FORMAT", `format must be one of ${EXPORT_FORMATS.join(", ")}`, 400, rid);
+          if (format !== "csv") {
+            let limits; try { limits = limitsFor(await usageOf(env, acct)); } catch { return err("RECONCILIATION_UNAVAILABLE", "Account data unavailable. Retry.", 503, rid); }
+            if (!limits.accountingExports) return err("PLAN_REQUIRED", "Xero, QuickBooks and Fiken exports are part of the Business plan; the generic CSV (format=csv) and /v1/reconciliation are on every plan.", 403, rid);
+          }
+          const r = await ledger.reconcile("export", { period, format, valuation: v });
+          if (r.error) return err(r.error[0], r.error[1], r.error[0] === "TOO_LARGE" ? 413 : 400, rid);
+          return new Response(r.csv, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="paidonchain-${period}-${format}.csv"`,
+            "cache-control": "no-store", "x-request-id": rid, "x-export-rows": String(r.rows), "x-export-skipped": String(r.skipped), "access-control-allow-origin": "*", "access-control-expose-headers": "x-export-rows, x-export-skipped, x-request-id" } });
+        } catch { return err("RECONCILIATION_UNAVAILABLE", "Reconciliation is temporarily unavailable. Retry.", 503, rid); }
       }
 
       // ---- live event stream (server-sent events from the account object) ----

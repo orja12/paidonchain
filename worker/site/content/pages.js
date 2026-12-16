@@ -212,7 +212,7 @@ export function pricing(c) {
 <li>50,000 verifications a month included, then credits</li><li>10 webhook endpoints, 1,000 active watches, 1,000 open checkouts</li><li>Prepaid meters: 1,000,000 debits a month</li><li>Longer event and delivery history</li><li>Paid in USDC or USDT with a non-custodial checkout; renewal link each month, 3-day grace, never auto-debited</li></ul>
 ${c.billingOpen ? '<a class="btn primary" href="/console#billing">Upgrade in the console</a> <a class="btn" href="/docs/plans-billing">How plans work</a>' : '<a class="btn" href="/docs/plans-billing">How plans work</a>'}</div>
 <div class="tier${c.billingOpen ? "" : " dim"}">${c.billingOpen ? '<span class="pill live">By quote</span>' : '<span class="pill planned">Opening soon</span>'}<h2>Business</h2><div class="price">From $149 / month</div><ul>
-<li>Custom quote for high volume or custom terms</li><li>No monthly verification or meter debit cap; 50 webhook endpoints</li><li>Limits, period and price agreed in the quote; paid like Pro</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
+<li>Custom quote for high volume or custom terms</li><li>No monthly verification or meter debit cap; 50 webhook endpoints</li><li>Xero, QuickBooks and Fiken exports</li><li>Limits, period and price agreed in the quote; paid like Pro</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
 <a class="btn" href="/contact">Ask for a quote</a></div>
 </div></div>
 <section class="wrap fit" aria-labelledby="fit-h">
@@ -316,6 +316,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - \`POST /v1/addresses\`: register your own receiving addresses; incoming issuer-token (and, with your own RPC, native) transfers are found, verified and matched to open checkouts or meters, else \`payment.unmatched\` ([guide](/docs/address-watching))
 - Events are numbered per account (\`seq\`): \`GET /v1/events?after=<seq>\` and the \`GET /v1/stream\` server-sent events stream; webhooks carry \`Idempotency-Key\`; \`webhook.endpoint_failing\` and \`webhook.endpoint_disabled\` ([details](/docs/webhooks#ordered-events-cursor-and-live-stream))
 - Non-blocking risk signals with evidence: \`risk.spoofed_token\`, \`risk.address_poisoning\`, \`risk.spike\`, \`risk.reused_tx\` ([details](/docs/address-watching#risk-signals))
+- Month close: \`GET /v1/reconciliation\` (matched, overpaid, underpaid, unmatched, reverted) and \`GET /v1/exports\` (CSV; Xero, QuickBooks and Fiken on Business), valued only at face value or with a rate you supply ([guide](/docs/reconciliation))
 - \`POST /v1/verify/batch\` (up to 100, billed per item) and \`POST /v1/x402/verify\`; library \`paidonchain/x402\` ([docs](/docs/smart-accounts-x402))
 
 **Developer kit (library, next release)**
