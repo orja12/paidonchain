@@ -215,3 +215,17 @@ test("docs markdown has no escaped backticks or doubled line continuations (temp
     assert.ok(!/\\\\\n/.test(d.body), `${d.path}: a doubled \\\\ line continuation`);
   }
 });
+
+test("package: every export and bin target exists, each JS subpath ships types, homepage is paidonchain.dev", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const exists = p => { try { return statSync(new URL("../" + p.replace(/^\.\//, ""), import.meta.url)).isFile(); } catch { return false; } };
+  assert.equal(pkg.homepage, "https://paidonchain.dev");
+  for (const [sub, t] of Object.entries(pkg.exports)) {
+    if (typeof t === "string") { assert.ok(exists(t), sub); continue; }
+    assert.ok(exists(t.default), `${sub} -> ${t.default}`);
+    assert.ok(t.types && exists(t.types), `${sub} ships TypeScript types`);
+    assert.ok(t.default.startsWith("./src/") && t.types.startsWith("./src/"), `${sub} is inside "files"`);
+  }
+  for (const b of Object.values(pkg.bin)) { assert.ok(exists(b), b); assert.match(readFileSync(new URL("../" + b, import.meta.url), "utf8"), /^#!\/usr\/bin\/env node\n/); }
+  for (const s of ["./middleware", "./hono", "./express", "./next", "./mcp", "./x402"]) assert.ok(pkg.exports[s], s);
+});

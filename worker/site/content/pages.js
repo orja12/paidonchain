@@ -275,6 +275,7 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 ## Shipped
 
 - **Paid plans (December 2026):** Pro ($29 per 30 days) and Business (by quote), paid with non-custodial stablecoin checkout; self-service account deletion
+- **Library 0.5.0:** receipt v2 with journal and statements, Hono / Express / Next.js middleware, \`paidonchain-mcp\`, \`paidonchain/x402\` and the mock chain
 - **Library 0.4.0:** \`verifyWebhook\`, \`signWebhook\` and \`parseSignatureHeader\` with TypeScript types
 - **Hosted API (December 2026):** merchant console and key rotation (beta); hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
 - **v0.4:** webhook signature verification in the library (\`verifyWebhook\`)
@@ -310,7 +311,7 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
-## Unreleased
+## v0.5.0 (December 2026)
 
 **Address watching, ordered events and risk signals (hosted)**
 - \`POST /v1/addresses\`: register your own receiving addresses; incoming issuer-token (and, with your own RPC, native) transfers are found, verified and matched to open checkouts or meters, else \`payment.unmatched\` ([guide](/docs/address-watching))
@@ -319,7 +320,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - Month close: \`GET /v1/reconciliation\` (matched, overpaid, underpaid, unmatched, reverted) and \`GET /v1/exports\` (CSV; Xero, QuickBooks and Fiken on Business), valued only at face value or with a rate you supply ([guide](/docs/reconciliation))
 - \`POST /v1/verify/batch\` (up to 100, billed per item) and \`POST /v1/x402/verify\`; library \`paidonchain/x402\` ([docs](/docs/smart-accounts-x402))
 
-**Developer kit (library, next release)**
+**Developer kit (library 0.5.0)**
 - Middleware with no dependencies: \`paidonchain/hono\`, \`paidonchain/express\`, \`paidonchain/next\` (\`paywall\`, \`requireReceipt\`, \`withPaywall\`, \`withReceipt\`): 402 challenges, transfers verified and claimed per request, spend-token debits, receipts in \`x-payment-receipt\`, fail-closed when unreachable ([docs](/docs/library#middleware-paywall-and-requirereceipt))
 - \`paidonchain-mcp\`: an MCP server with \`verify_payment\`, \`check_receipt\`, \`create_checkout\`, \`top_up\` and \`meter_balance\` ([setup](/docs/agents-pay-per-request#middleware-and-mcp))
 - \`chain: "mock"\` and \`createMockChain()\`: test confirmations, finality, failures, reorgs and fake tokens without a testnet ([docs](/docs/library#testing-with-the-mock-chain))
