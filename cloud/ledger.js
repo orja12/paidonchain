@@ -11,6 +11,7 @@ import { Usage } from "./usage.js";
 import { Journal } from "./journal.js";
 import { Meters } from "./meters.js";
 import { Addresses, addressSpec } from "./addresses.js";
+import { Risk } from "./risk.js";
 
 const MAX_LIST = 100;
 
@@ -39,6 +40,7 @@ export class Ledger {
     this.hooks = new Hooks(this.ctx, this.env, this);   // watcher, events and webhooks for the same account
     this.usage = new Usage(this.ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
     this.meters = new Meters(this.ctx, this.env, this);       // prepaid balances for agents (top up once, debit per call)
+    this.risk = new Risk(this.ctx, this.env, this);             // non-blocking, evidence-backed risk signals
     this.addresses = new Addresses(this.ctx, this.env, this);   // server-side watching of the merchant's own addresses
     this.hooks.addresses = this.addresses;
   }
@@ -105,7 +107,8 @@ export class Ledger {
     let out;
     switch (url.pathname) {
       case "/get": out = { claim: this.get(q.get("chain"), q.get("tx")) }; break;
-      case "/claim": out = this.claim(body); break;
+      case "/claim": out = this.claim(body); if (out.status === "conflict") await this.risk.reusedTx({ chain: body.chain, tx: body.tx, attempted: body.order_id, existing: out.claim, via: "verify" }); break;
+      case "/risk/reused": await this.risk.reusedTx(body); out = { ok: true }; break;
       case "/release": out = { released: this.release(body.chain, body.tx) }; break;
       case "/list": out = { claims: this.list(q.get("limit"), q.get("before")), total: this.count() }; break;
       case "/hooks/endpoints/add": out = this.hooks.addEndpoint(body); break;
@@ -186,6 +189,7 @@ export function ledgerFor(env, accountId) {
     journal: (path, body) => call("/journal/" + path, body),
     meters: (path, body) => call("/meters/" + path, body),
     addresses: (path, body) => call("/addresses/" + path, body),
+    risk: (path, body) => call("/risk/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
     deleteAll: () => call("/account/delete", {}),

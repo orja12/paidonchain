@@ -108,7 +108,10 @@ export class Meters {
     if (!(credit > 0)) return { error: ["BAD_AMOUNT", "The top-up is smaller than 0.000001"] };
     const order = "meter:" + payer;
     const existing = this.ledger.get(chain, tx);
-    if (existing && existing.order_id !== order) return { error: ["ALREADY_CLAIMED", `This transaction was already claimed by order_id "${existing.order_id}"`], claim: existing };
+    if (existing && existing.order_id !== order) {
+      await this.ledger.risk?.reusedTx({ chain, tx, attempted: order, existing, via: "meter" });
+      return { error: ["ALREADY_CLAIMED", `This transaction was already claimed by order_id "${existing.order_id}"`], claim: existing };
+    }
     if (existing) {   // the same top-up again: idempotent
       const e = this.one("SELECT * FROM meter_entries WHERE payer_id = ? AND kind = 'topup' AND ref = ?", payer, chain + ":" + tx);
       return { meter: this.meterOut(this.get(payer, unit)), credited: e ? fromMicro(e.amount) : null, receipt: e?.receipt ? JSON.parse(e.receipt) : null, existing: true };

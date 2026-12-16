@@ -146,7 +146,10 @@ export class Checkouts {
     const txKey = normTx(o.chain, tx);
     // a transaction pays for one checkout only: refuse one that is claimed or being confirmed elsewhere
     const claimed = this.hooks.ledger.get(o.chain, txKey);
-    if (claimed && claimed.order_id !== (s.order_id ?? id)) return { error: ["ALREADY_CLAIMED", "This transaction has already been used for another payment"] };
+    if (claimed && claimed.order_id !== (s.order_id ?? id)) {
+      await this.hooks.ledger.risk?.reusedTx({ chain: o.chain, tx: txKey, attempted: s.order_id ?? id, existing: claimed, via: "checkout" });
+      return { error: ["ALREADY_CLAIMED", "This transaction has already been used for another payment"] };
+    }
     const busy = this.sql.exec("SELECT spec FROM watches WHERE chain = ? AND tx = ? AND status = 'watching'", o.chain, txKey).toArray()[0];
     if (busy && JSON.parse(busy.spec).checkoutId !== id) return { error: ["ALREADY_CLAIMED", "This transaction is already being confirmed for another payment"] };
     const w = await this.hooks.addWatch({ chain: o.chain, tx: txKey, to: o.to, minAmount: o.amount, token: o.token ?? undefined, allowBridged: o.allow_bridged,

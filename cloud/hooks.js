@@ -15,6 +15,7 @@ import { Finality } from "./finality.js";
 export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.reverted", "payment.finality_unresolved", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired",
   "checkout.paid", "checkout.expired", "checkout.reverted", "checkout.renewal_due",
   "meter.topped_up", "meter.topup_reverted", "webhook.endpoint_failing", "webhook.endpoint_disabled", "payment.unmatched",
+  "risk.spoofed_token", "risk.address_poisoning", "risk.spike", "risk.reused_tx",
   "billing.plan_activated", "billing.renewal_due", "billing.grace_started", "billing.downgraded", "billing.cancelled", "ping"];
 export const EVENT_API_VERSION = "2026-12-15";
 const RETRY_DELAYS_S = [10, 60, 300, 1800, 7200, 21600];   // 7 attempts over about 8.6 hours

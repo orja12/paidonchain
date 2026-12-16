@@ -207,3 +207,11 @@ test("support email: private channel on contact, privacy, terms, docs and the co
   assert.ok(!/no phone or email support/i.test(contact));
   assert.ok(readFileSync(join(ROOT, "site/src/console.js"), "utf8").includes('"support@paidonchain.dev"'));
 });
+
+test("docs markdown has no escaped backticks or doubled line continuations (template-literal escaping slips)", async () => {
+  const { CORE_DOCS } = await import("../worker/site/content/docs.js");
+  for (const d of CORE_DOCS) {
+    assert.ok(!d.body.includes("\\`"), `${d.path}: a literal \\\` in the markdown`);
+    assert.ok(!/\\\\\n/.test(d.body), `${d.path}: a doubled \\\\ line continuation`);
+  }
+});

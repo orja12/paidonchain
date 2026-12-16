@@ -352,6 +352,7 @@ export default {
           txKey = normTx(chain0, b.tx);
           let ex;
           try { ex = await ledger.get(chain0, txKey); } catch { return err("CLAIMS_UNAVAILABLE", "Claims ledger unavailable; not billed. Retry.", 503, rid); }
+          if (ex && ex.order_id !== orderId) await ledger.risk("reused", { chain: chain0, tx: txKey, attempted: orderId, existing: ex, via: "verify" }).catch(() => {});
           if (ex && ex.order_id !== orderId) return json({ ok: false, code: "ALREADY_CLAIMED", error: `This transaction was already claimed by order_id "${ex.order_id}" (not billed).`, order_id: ex.order_id, claimed_at: ex.claimed_at, receipt: ex.receipt, billed: "none", request_id: rid }, 409, rid);
           if (ex) return json({ ...ex.result, billed: "none", usage: await usageOf(env, acct), request_id: rid, order_id: orderId, receipt: ex.receipt, claim: { status: "existing", claimed_at: ex.claimed_at } }, 200, rid);
         }
@@ -561,6 +562,7 @@ export default {
             if (!to) return err("BAD_TO", `to is required (or set pay_to.${chain} with POST /v1/meter-settings) (not billed)`, 400, rid);
             const txKey = normTx(chain, b.tx), ex = await ledger.get(chain, txKey);
             const handle = await ensureHandle(env, acct);
+            if (ex && ex.order_id !== "meter:" + payer) await ledger.risk("reused", { chain, tx: txKey, attempted: "meter:" + payer, existing: ex, via: "meter" }).catch(() => {});
             if (ex && ex.order_id !== "meter:" + payer) return json({ ok: false, code: "ALREADY_CLAIMED", error: `This transaction was already claimed by order_id "${ex.order_id}" (not billed).`, order_id: ex.order_id, billed: "none", request_id: rid }, 409, rid);
             if (ex) {   // the same top-up again: answered from the meter, not billed
               const r = await ledger.meters("topup", { payer, chain, tx: txKey, to, minAmount: "0.000001", token, r: ex.result, issuer: url.origin, account: handle, maxPayers: limits.meterPayers });

@@ -187,6 +187,7 @@ export class Addresses {
       }
     }
     await this.processPending(now);
+    if (this.ledger.risk && due.length) { try { await this.ledger.risk.checkSpikes(now); } catch { /* best effort */ } }
   }
 
   /** Insert a candidate transfer once; `baseline` marks history from before the address was watched. */
@@ -218,6 +219,9 @@ export class Addresses {
     }
     const issuers = new Map(Object.entries(c.tokens || {}).filter(([, t]) => t.kind === "native").map(([sym, t]) => [t.address.toLowerCase(), sym]));
     const byAddr = new Map(addrs.map(a => [a.address, a]));
+    const known = new Set(Object.values(c.tokens || {}).map(t => String(t.address).toLowerCase()));
+    const risk = this.ledger.risk, ctx = {};
+    risk?.startScan();
     const from = BigInt(s.cursor) + 1n;
     if (from <= head) {
       const to = head < from + BigInt(s.range) - 1n ? head : from + BigInt(s.range) - 1n;
@@ -239,7 +243,10 @@ export class Addresses {
         if (!a) continue;
         const sym = issuers.get(String(l.address).toLowerCase());
         if (sym && JSON.parse(a.tokens).includes(sym)) this.candidate(a, l.transactionHash, sym, { now });
-        else if (this.onForeignLog) await this.onForeignLog(a, l, { issuer: sym ?? null, now });
+        if (risk) {   // risk signals never block or change matching
+          ctx.counterparties ??= risk.counterparties(s.chain);
+          try { await risk.onTransferLog(a, l, { issuerSymbol: sym ?? null, urls, issuers, known, counterparties: ctx.counterparties }); } catch { /* best effort */ }
+        }
       }
       this.sql.exec("UPDATE address_scans SET cursor = ?, range = ? WHERE chain = ?", Number(to), Math.min(EVM_RANGE, s.range * 2), s.chain);
     }

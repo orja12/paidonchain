@@ -62,6 +62,8 @@ The first re-check waits for the chain's usual horizon (about 16 minutes on Ethe
 
 For automated fulfillment that must never act on a payment that could still be reorganized away, create checkouts with \`fulfill_at: "finalized"\`: the checkout stays \`pending\` until \`payment.finalized\`, then becomes \`paid\`. On watches, \`fulfill_at\` is the same as \`until\`.
 
+Address watching adds \`payment.unmatched\` and the risk signals \`risk.spoofed_token\`, \`risk.address_poisoning\`, \`risk.spike\` and \`risk.reused_tx\` (see [address watching](/docs/address-watching#risk-signals)).
+
 Every event has the same envelope; \`data.result\` is the [verification result](/docs/api#response-http-200).
 
 \`\`\`json
