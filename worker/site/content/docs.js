@@ -3,6 +3,7 @@ const API = "https://paidonchain.dev";
 
 import { WEBHOOKS_DOC } from "./webhooks-doc.js";
 import { WATCHING_DOC } from "./watching-doc.js";
+import { PATTERNS_DOC } from "./patterns-doc.js";
 import { CHECKOUT_DOC } from "./checkout-doc.js";
 import { ADOPTION_DOCS } from "./adoption-docs.js";
 export const CORE_DOCS = [
@@ -201,6 +202,8 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 403 | \`OVER_TOKEN_LIMIT\`, \`TOKEN_REVOKED\`, \`TOKEN_EXPIRED\`, \`TOKEN_PAYER_MISMATCH\` | spend token limits, revocation, expiry, or a token used for another payer |
 | 409 | \`IDEMPOTENCY_CONFLICT\` | the \`idempotency_key\` was already used for a different debit |
 | 501 / 503 | \`METERS_UNAVAILABLE\` | meters are not enabled on this deployment / not reachable (retry) |
+| 400 | \`BAD_BATCH\` | \`POST /v1/verify/batch\`: \`items\` is not an array of 1-100 objects of at most 16 KB (see [batches](/docs/smart-accounts-x402#batch-verification)) |
+| 400 / 200 | \`BAD_REQUIREMENTS\`, \`BAD_SETTLEMENT\`, \`UNSUPPORTED_SCHEME\`, \`UNSUPPORTED_NETWORK\`, \`SETTLEMENT_FAILED\`, \`NETWORK_MISMATCH\`, \`RECIPIENT_MISMATCH\`, \`PAYER_MISMATCH\` | \`POST /v1/x402/verify\` (see [x402](/docs/smart-accounts-x402#x402)) |
 | 400 | \`BAD_RECEIPT_VERSION\` | \`receipt_version\` is not 1 or 2 |
 | 400 | \`BAD_REQUEST_DIGEST\` | \`request_digest\` is not 64 lowercase hex characters |
 | 400 | \`BAD_FULFILL_AT\` | \`fulfill_at\` is not \`confirmed\` or \`finalized\` (watches, checkouts) |
@@ -236,6 +239,8 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`POST /v1/claims/release\` | key | \`{ "chain", "tx" }\`: remove a claim (refunds, tests) |
 | \`/v1/checkouts\`, \`/pay/{id}\` | key / public | hosted, non-custodial checkout: see [Hosted checkout](/docs/checkout) |
 | \`/v1/webhooks\`, \`/v1/events\`, \`/v1/watches\` | key | signed webhooks and the confirmation watcher: see [Webhooks & watches](/docs/webhooks) |
+| \`POST /v1/verify/batch\` | key | up to 100 verifications in one request, billed per item: see [batches](/docs/smart-accounts-x402#batch-verification) |
+| \`POST /v1/x402/verify\` | key | check an x402 settlement on-chain: see [x402](/docs/smart-accounts-x402#x402) |
 | \`/v1/addresses\`, \`/v1/transfers\`, \`/v1/address-settings\` | key | watch your own receiving addresses; transfers are matched to checkouts and meters: see [Address watching](/docs/address-watching) |
 | \`GET /v1/events?after=<seq>\`, \`GET /v1/stream\` | key | ordered event cursor and server-sent events stream: see [ordered events](/docs/webhooks#ordered-events-cursor-and-live-stream) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
@@ -408,6 +413,7 @@ If a private key leaks, remove its public key from the published list (receipts 
 ` },
 WEBHOOKS_DOC,
 WATCHING_DOC,
+PATTERNS_DOC,
 CHECKOUT_DOC,
 ...ADOPTION_DOCS,
 ];

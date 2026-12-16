@@ -27,6 +27,10 @@
     },
     "./mcp": {
       "default": "./src/mcp/server.js"
+    },
+    "./x402": {
+      "types": "./src/middleware/x402.d.ts",
+      "default": "./src/middleware/x402.js"
     }
   },
   "files": [

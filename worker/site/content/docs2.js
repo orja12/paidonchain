@@ -118,6 +118,10 @@ Each payment is bound to the request by \`request_digest\` = SHA-256 of \`"<METH
 
 \`requireReceipt\` (and \`withReceipt\` on Next.js) does the other side: it accepts a request only with a valid PaidOnChain receipt in \`x-payment-receipt\`, checked offline against the published keys (\`bindDigest: true\` also requires the receipt to be for this exact request). Useful for services behind a paywall that trust a payment made upstream.
 
+## x402
+
+\`paidonchain/x402\` builds x402 payment requirements and checks a facilitator's settlement on-chain (\`verifyX402Settlement\`). PaidOnChain never settles or relays anything itself. See [smart accounts, CCTP & x402](/docs/smart-accounts-x402#x402).
+
 ## Browser usage
 
 The same code is served by the site at \`/lib/paidonchain.js\`, which is what the [Playground](/playground) imports. In production, bundle the npm package instead of loading it from our domain.

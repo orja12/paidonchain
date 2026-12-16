@@ -312,6 +312,12 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 
 ## Unreleased
 
+**Address watching, ordered events and risk signals (hosted)**
+- \`POST /v1/addresses\`: register your own receiving addresses; incoming issuer-token (and, with your own RPC, native) transfers are found, verified and matched to open checkouts or meters, else \`payment.unmatched\` ([guide](/docs/address-watching))
+- Events are numbered per account (\`seq\`): \`GET /v1/events?after=<seq>\` and the \`GET /v1/stream\` server-sent events stream; webhooks carry \`Idempotency-Key\`; \`webhook.endpoint_failing\` and \`webhook.endpoint_disabled\` ([details](/docs/webhooks#ordered-events-cursor-and-live-stream))
+- Non-blocking risk signals with evidence: \`risk.spoofed_token\`, \`risk.address_poisoning\`, \`risk.spike\`, \`risk.reused_tx\` ([details](/docs/address-watching#risk-signals))
+- \`POST /v1/verify/batch\` (up to 100, billed per item) and \`POST /v1/x402/verify\`; library \`paidonchain/x402\` ([docs](/docs/smart-accounts-x402))
+
 **Developer kit (library, next release)**
 - Middleware with no dependencies: \`paidonchain/hono\`, \`paidonchain/express\`, \`paidonchain/next\` (\`paywall\`, \`requireReceipt\`, \`withPaywall\`, \`withReceipt\`): 402 challenges, transfers verified and claimed per request, spend-token debits, receipts in \`x-payment-receipt\`, fail-closed when unreachable ([docs](/docs/library#middleware-paywall-and-requirereceipt))
 - \`paidonchain-mcp\`: an MCP server with \`verify_payment\`, \`check_receipt\`, \`create_checkout\`, \`top_up\` and \`meter_balance\` ([setup](/docs/agents-pay-per-request#middleware-and-mcp))

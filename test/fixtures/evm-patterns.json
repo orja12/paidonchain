@@ -1,0 +1,226 @@
+{
+  "_about": "Synthetic receipts in the shape real RPCs return, for transaction patterns that pay a merchant indirectly. Addresses other than the USDC contract are placeholders.",
+  "chain": "base",
+  "merchant": "0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+  "usdc": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "head": "0x70",
+  "cases": [
+    {
+      "name": "erc4337_bundle",
+      "note": "ERC-4337: a bundler submits handleOps to the EntryPoint; the smart account is the token sender.",
+      "tx": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "min": "12.5",
+      "expect": {
+        "ok": true,
+        "from": "0x5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+        "paid": "12.5"
+      },
+      "receipt": {
+        "transactionHash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "status": "0x1",
+        "blockNumber": "0x64",
+        "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "from": "0xbebebebebebebebebebebebebebebebebebebebe",
+        "logs": [
+          {
+            "address": "0x0000000071727de22e5e9d8baf0edac6f37da032",
+            "topics": [
+              "0x4949494949494949494949494949494949494949494949494949494949494949",
+              "0x7777777777777777777777777777777777777777777777777777777777777777",
+              "0x0000000000000000000000005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+              "0x0000000000000000000000000000000000000000000000000000000000000000"
+            ],
+            "data": "0x",
+            "logIndex": "0x0"
+          },
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+              "0x0000000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000000bebc20",
+            "logIndex": "0x1"
+          },
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+              "0x000000000000000000000000bebebebebebebebebebebebebebebebebebebebe"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000000004e20",
+            "logIndex": "0x2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "safe_exec",
+      "note": "Safe (multisig) execTransaction: an owner submits; the Safe is the token sender.",
+      "tx": "0x2222222222222222222222222222222222222222222222222222222222222222",
+      "min": "100",
+      "expect": {
+        "ok": true,
+        "from": "0x5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+        "paid": "100"
+      },
+      "receipt": {
+        "transactionHash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "status": "0x1",
+        "blockNumber": "0x64",
+        "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "from": "0xbebebebebebebebebebebebebebebebebebebebe",
+        "logs": [
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000005f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+              "0x0000000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000005f5e100",
+            "logIndex": "0x0"
+          },
+          {
+            "address": "0x5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+            "topics": [
+              "0x4444444444444444444444444444444444444444444444444444444444444444"
+            ],
+            "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "logIndex": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cctp_mint",
+      "note": "CCTP: USDC burned on the source chain is minted to the recipient here; the Transfer comes from the zero address.",
+      "tx": "0x3333333333333333333333333333333333333333333333333333333333333333",
+      "min": "250",
+      "expect": {
+        "ok": true,
+        "from": "0x0000000000000000000000000000000000000000",
+        "paid": "250"
+      },
+      "receipt": {
+        "transactionHash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+        "status": "0x1",
+        "blockNumber": "0x64",
+        "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "from": "0xbebebebebebebebebebebebebebebebebebebebe",
+        "logs": [
+          {
+            "address": "0x4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d",
+            "topics": [
+              "0x5858585858585858585858585858585858585858585858585858585858585858",
+              "0x0000000000000000000000000000000000000000000000000000000000000000"
+            ],
+            "data": "0x",
+            "logIndex": "0x0"
+          },
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000000000000000000000000000000000000000000000",
+              "0x0000000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            ],
+            "data": "0x000000000000000000000000000000000000000000000000000000000ee6b280",
+            "logIndex": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "multicall_split",
+      "note": "One transaction paying several recipients; transfers to the merchant are summed.",
+      "tx": "0x4444444444444444444444444444444444444444444444444444444444444444",
+      "min": "30",
+      "expect": {
+        "ok": true,
+        "paid": "30"
+      },
+      "receipt": {
+        "transactionHash": "0x4444444444444444444444444444444444444444444444444444444444444444",
+        "status": "0x1",
+        "blockNumber": "0x64",
+        "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "from": "0xbebebebebebebebebebebebebebebebebebebebe",
+        "logs": [
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+              "0x0000000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000000989680",
+            "logIndex": "0x0"
+          },
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+              "0x0000000000000000000000001111111111111111111111111111111111111111"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000005e69ec0",
+            "logIndex": "0x1"
+          },
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+              "0x0000000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000001312d00",
+            "logIndex": "0x2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "spoofed_token_only",
+      "note": "A look-alike token contract emits a Transfer to the merchant: never counted.",
+      "tx": "0x5555555555555555555555555555555555555555555555555555555555555555",
+      "min": "1",
+      "expect": {
+        "ok": false,
+        "code": "NO_TRANSFER"
+      },
+      "receipt": {
+        "transactionHash": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "status": "0x1",
+        "blockNumber": "0x64",
+        "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "from": "0xbebebebebebebebebebebebebebebebebebebebe",
+        "logs": [
+          {
+            "address": "0xfafafafafafafafafafafafafafafafafafafafa",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+              "0x0000000000000000000000005a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            ],
+            "data": "0x000000000000000000000000000000000000000000000000000000003b9aca00",
+            "logIndex": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "user_operation_hash",
+      "note": "A userOpHash is not a transaction hash: the RPC has no receipt for it. Use the bundle transaction hash.",
+      "tx": "0x6666666666666666666666666666666666666666666666666666666666666666",
+      "min": "1",
+      "expect": {
+        "ok": false,
+        "code": "NOT_FOUND"
+      },
+      "receipt": null
+    }
+  ]
+}

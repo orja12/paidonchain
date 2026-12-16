@@ -14,6 +14,7 @@ import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
 import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt, buildLegacyReceipt, receiptPayload, REQUEST_DIGEST } from "./core.js";
 import { UNITS as METER_UNITS, PAYER_ID } from "../cloud/meters.js";
 import { validRpcUrl } from "../cloud/addresses.js";
+import { verifyX402Settlement, decodeSettlementHeader, decodePaymentHeader } from "../src/middleware/x402.js";
 export { rpcFor, normTx } from "./core.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
@@ -24,6 +25,7 @@ export const API_VERSION = "2026-12-15";
 export const CREDIT_CHAINS = ["base", "arbitrum"]; // credits are bought with native USDC on these chains
 const KEYS_PER_IP_PER_DAY = 3;
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BATCH_ITEMS = 100, MAX_BATCH_BYTES = 256 * 1024, BATCH_CONCURRENCY = 6;
 const P = "poc:"; // KV key prefix
 // Public IndexNow ownership key (not a secret: search engines fetch it from /<key>.txt)
 const INDEXNOW_KEY = "782ff3c97f920dcafa173369221aed48";
@@ -115,7 +117,7 @@ async function readJson(req) {
   return { body: b };
 }
 
-export default {
+const APP = {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname;
     const rid = newRequestId();
@@ -325,6 +327,66 @@ export default {
       if (req.method === "GET" && path === "/v1/usage") {
         try { return json({ ok: true, ...(await usageOf(env, acct)), request_id: rid }, 200, rid); }
         catch { return err("BILLING_UNAVAILABLE", "Usage is temporarily unavailable. Retry.", 503, rid); }
+      }
+
+      // ---- batch: each item runs through POST /v1/verify (same validation, billing, claims and receipts) ----
+      if (path === "/v1/verify/batch") {
+        if (req.method !== "POST") return err("METHOD_NOT_ALLOWED", "Use POST", 405, rid);
+        const len = Number(req.headers.get("content-length") || 0);
+        if (len > MAX_BATCH_BYTES) return err("BODY_TOO_LARGE", `Body must be at most ${MAX_BATCH_BYTES} bytes`, 413, rid);
+        let b;
+        try { const t = await req.text(); if (t.length > MAX_BATCH_BYTES) return err("BODY_TOO_LARGE", `Body must be at most ${MAX_BATCH_BYTES} bytes`, 413, rid); b = JSON.parse(t); }
+        catch { return err("BAD_REQUEST", "JSON body required", 400, rid); }
+        const items = b && b.items;
+        if (!Array.isArray(items) || !items.length || items.length > MAX_BATCH_ITEMS) return err("BAD_BATCH", `items must be an array of 1-${MAX_BATCH_ITEMS} verification requests`, 400, rid);
+        if (items.some(x => !x || typeof x !== "object" || Array.isArray(x) || JSON.stringify(x).length > MAX_BODY_BYTES)) return err("BAD_BATCH", `each item must be a JSON object of at most ${MAX_BODY_BYTES} bytes`, 400, rid);
+        const results = new Array(items.length);
+        let next = 0;
+        const worker = async () => {
+          while (next < items.length) {
+            const i = next++;
+            const r = await APP.fetch(new Request(url.origin + "/v1/verify", { method: "POST", body: JSON.stringify(items[i]),
+              headers: { "content-type": "application/json", authorization: req.headers.get("authorization") || "", "cf-connecting-ip": req.headers.get("cf-connecting-ip") || "" } }), env);
+            const j = await r.json().catch(() => ({ ok: false, code: "INTERNAL", error: "Unreadable item result" }));
+            delete j.usage;
+            results[i] = { index: i, status: r.status, ...j };
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, items.length) }, worker));
+        if (results.every(x => x.status === 401)) return err("UNAUTHORIZED", "Missing or unknown API key", 401, rid);
+        let u = null; try { u = await usageOf(env, acct); } catch { /* optional */ }
+        const billed = results.filter(x => x.billed && x.billed !== "none").length;
+        return json({ ok: true, count: results.length, paid: results.filter(x => x.ok === true).length, billed, results, usage: u, request_id: rid }, 200, rid);
+      }
+
+      // ---- x402: verify that a facilitator's settlement really paid the requirements (never settles anything) ----
+      if (path === "/v1/x402/verify") {
+        if (req.method !== "POST") return err("METHOD_NOT_ALLOWED", "Use POST", 405, rid);
+        const { body: b, error } = await readJson(req);
+        if (error) return err(error[0], error[1], error[2], rid);
+        const settlement = typeof b.settlement === "string" ? decodeSettlementHeader(b.settlement) : b.settlement;
+        const payment = typeof b.payment === "string" ? decodePaymentHeader(b.payment) : (b.payment ?? null);
+        if (b.order_id != null && !(typeof b.order_id === "string" && /^[\x20-\x7E]{1,128}$/.test(b.order_id))) return err("BAD_ORDER_ID", "order_id must be 1-128 printable ASCII characters", 400, rid);
+        let verifyRes = null;
+        // the on-chain check is one ordinary /v1/verify call (same billing, receipts and, with claim, double-claim protection)
+        const viaApi = async ({ chain, tx, to, minAmount, token }) => {
+          const r = await APP.fetch(new Request(url.origin + "/v1/verify", { method: "POST", headers: { "content-type": "application/json", authorization: req.headers.get("authorization") || "", "cf-connecting-ip": req.headers.get("cf-connecting-ip") || "" },
+            body: JSON.stringify({ chain, tx, to, min_amount: minAmount, token, ...(b.claim === true ? { claim: true, order_id: b.order_id ?? "x402:" + normTx(chain, tx) } : {}) }) }), env);
+          verifyRes = { status: r.status, body: await r.json() };
+          return verifyRes.body.ok === true || verifyRes.body.code ? verifyRes.body : { ok: false, code: "INTERNAL", reason: "verification failed" };
+        };
+        let out;
+        try { out = await verifyX402Settlement({ requirements: b.requirements, settlement, payment, verify: viaApi }); }
+        catch (e) { return err(e.code || "BAD_REQUEST", String(e.message || e), 400, rid); }
+        if (!verifyRes) return err(out.code, out.reason + " (not billed)", 400, rid);   // rejected before any on-chain check
+        if (verifyRes.status !== 200) return json({ ...verifyRes.body, request_id: rid }, verifyRes.status, rid);
+        if (!out.ok && out.code === "PAYER_MISMATCH" && b.claim === true && verifyRes.body.claim?.status === "new") {
+          const l = ledgerFor(env, aidOf(acct)); if (l) await l.release(out.chain, normTx(out.chain, out.tx)).catch(() => {});   // don't keep a claim for a payment we reject
+        }
+        const v = verifyRes.body;
+        return json({ ok: out.ok, ...(out.ok ? {} : { code: out.code, reason: out.reason }), chain: out.chain, tx: out.tx, payer: out.payer,
+          paid: v.paid ?? null, token: v.token ?? null, from: v.from ?? null, senders: v.senders ?? [], confirmations: v.confirmations ?? null,
+          receipt: v.receipt ?? null, claim: out.ok ? (v.claim ?? null) : null, billed: v.billed ?? "none", result: v, request_id: rid }, 200, rid);
       }
 
       if (req.method === "POST" && path === "/v1/verify") {
@@ -719,6 +781,7 @@ export default {
     return err("NOT_FOUND", "Not found. See /docs", 404, rid);
   },
 };
+export default APP;
 // Validate a watch request up front, so bad input is rejected before billing and before any RPC call.
 /** Validate meter settings: where payers top up. */
 function meterSettings(b) {
