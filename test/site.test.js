@@ -131,7 +131,7 @@ test("static assets: manifest files exist, are hashed, budgets hold, licenses sh
   for (const s of ["three.js", "Inter", "JetBrains Mono", "SIL Open Font License 1.1", "zero third-party runtime dependencies"]) assert.ok(tp.includes(s), s);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.ok(!pkg.dependencies && !pkg.devDependencies, "published package stays dependency-free");
-  assert.deepEqual(pkg.files, ["src", "README.md", "LICENSE"]);
+  assert.deepEqual(pkg.files, ["src", "bin", "README.md", "LICENSE"]);
 });
 
 test("public/ holds only hashed site assets; API paths always reach the Worker", () => {

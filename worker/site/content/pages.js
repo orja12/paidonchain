@@ -312,6 +312,11 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 
 ## Unreleased
 
+**Developer kit (library, next release)**
+- Middleware with no dependencies: \`paidonchain/hono\`, \`paidonchain/express\`, \`paidonchain/next\` (\`paywall\`, \`requireReceipt\`, \`withPaywall\`, \`withReceipt\`): 402 challenges, transfers verified and claimed per request, spend-token debits, receipts in \`x-payment-receipt\`, fail-closed when unreachable ([docs](/docs/library#middleware-paywall-and-requirereceipt))
+- \`paidonchain-mcp\`: an MCP server with \`verify_payment\`, \`check_receipt\`, \`create_checkout\`, \`top_up\` and \`meter_balance\` ([setup](/docs/agents-pay-per-request#middleware-and-mcp))
+- \`chain: "mock"\` and \`createMockChain()\`: test confirmations, finality, failures, reorgs and fake tokens without a testnet ([docs](/docs/library#testing-with-the-mock-chain))
+
 **Prepaid meters for agents**
 - Top up once, debit per call: \`POST /v1/meters/{payer}/topups\` verifies a stablecoin transfer to your own address and credits it (the transaction is claimed, so it tops up once); \`POST /v1/meters/{payer}/debit\` debits with an \`idempotency_key\` and returns a signed debit receipt, or 402 with top-up options
 - Spend tokens with per-call and per-day limits, expiry and revocation (\`POST /v1/meters/debit\`); top-ups reverted after crediting are taken back (\`meter.topup_reverted\`)

@@ -62,6 +62,8 @@ export interface VerifyOptions {
   fetch?: typeof fetch;
   /** Also look up the block time on EVM chains when the RPC doesn't include it on logs (one extra call). Default false. */
   details?: boolean;
+  /** With chain "mock" (tests only): the mock chain to use; default the shared one. */
+  mock?: MockChain;
 }
 
 export type VerifyFailureCode = "NOT_FOUND" | "FAILED_TX" | "PENDING" | "NOT_FINAL" | "NO_TRANSFER" | "UNDERPAID";
@@ -210,3 +212,25 @@ export function verifyWebhook<T = Record<string, unknown>>(options: {
   body: string; signature: string | null | undefined; keys?: Jwks | Ed25519PublicJwk[]; publicKey?: Ed25519PublicJwk;
   toleranceSeconds?: number; now?: Date | number;
 }): Promise<{ valid: true; event: WebhookEvent<T> } | { valid: false; reason: WebhookFailureReason }>;
+
+// ---- mock chain (tests only) ----
+export const MOCK_CHAIN: "mock";
+export const MOCK_USDC: string;
+export const MOCK_FAKE_USDC: string;
+export interface MockChain {
+  readonly rpc: string;
+  readonly head: number;
+  /** Mine empty blocks (adds confirmations). Returns the new head. */
+  mine(blocks?: number): number;
+  /** Send a payment and return its transaction hash. token: "USDC" (default), "native", or "fake" (a look-alike contract). */
+  pay(payment: { to: string; amount?: string | number; token?: "USDC" | "native" | "fake"; from?: string; parts?: Array<string | number> }): string;
+  /** The transaction now reverts. */
+  fail(tx: string): void;
+  /** The transaction disappears (reorg). */
+  drop(tx: string): void;
+  fetch: typeof fetch;
+}
+export function createMockChain(options?: { finalizedLag?: number; startBlock?: number; blockTime?: number }): MockChain;
+export function defaultMockChain(): MockChain;
+export function resetMockChain(): MockChain;
+

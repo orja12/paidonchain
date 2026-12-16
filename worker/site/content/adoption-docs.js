@@ -131,6 +131,16 @@ The agent sends it to your API (for example in an \`x-spend-token\` header); you
 
 Plans: Free 5 metered payers and 10,000 debits a month, Pro 10,000 payers and 1,000,000 debits, Business no debit cap. A prepaid balance is your obligation to your customer, like API credits: your terms decide refunds of unused balance.
 
+## Middleware and MCP
+
+The [middleware](/docs/library#middleware-paywall-and-requirereceipt) (\`paidonchain/hono\`, \`paidonchain/express\`, \`paidonchain/next\`) does all of the above in one line: 402 challenges, transfers verified and claimed per request, spend-token debits, and the receipt in \`x-payment-receipt\`.
+
+For agent frameworks, \`paidonchain-mcp\` is an [MCP](https://modelcontextprotocol.io) server with five tools: \`verify_payment\`, \`check_receipt\`, \`create_checkout\`, \`top_up\` and \`meter_balance\`. Without a key it verifies payments locally against public RPCs and checks receipts offline; with \`POC_API_KEY\` the hosted tools work too. No tool can move money.
+
+\`\`\`json
+{ "mcpServers": { "paidonchain": { "command": "npx", "args": ["-y", "-p", "paidonchain", "paidonchain-mcp"], "env": { "POC_API_KEY": "poc_…" } } } }
+\`\`\`
+
 ## PaidOnChain and x402
 
 [x402](https://www.x402.org/) is an open protocol for payments over HTTP 402, now governed by the x402 Foundation at the Linux Foundation. In x402 V2 the server answers \`402\` with a \`PAYMENT-REQUIRED\` header (base64 JSON listing accepted payment options, networks in CAIP-2 form such as \`eip155:8453\`), the client retries with a \`PAYMENT-SIGNATURE\` header carrying a **signed payment authorization** (for EVM's \`exact\` scheme, an EIP-3009 transfer authorization), a facilitator verifies and settles it on-chain, and the server returns \`PAYMENT-RESPONSE\` with the settlement details. V2 replaced the earlier \`X-PAYMENT\` headers.

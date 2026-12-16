@@ -8,10 +8,30 @@
     ".": {
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
+    },
+    "./middleware": {
+      "types": "./src/middleware/core.d.ts",
+      "default": "./src/middleware/core.js"
+    },
+    "./hono": {
+      "types": "./src/middleware/hono.d.ts",
+      "default": "./src/middleware/hono.js"
+    },
+    "./express": {
+      "types": "./src/middleware/express.d.ts",
+      "default": "./src/middleware/express.js"
+    },
+    "./next": {
+      "types": "./src/middleware/next.d.ts",
+      "default": "./src/middleware/next.js"
+    },
+    "./mcp": {
+      "default": "./src/mcp/server.js"
     }
   },
   "files": [
     "src",
+    "bin",
     "README.md",
     "LICENSE"
   ],
@@ -51,5 +71,8 @@
   "engines": {
     "node": ">=18"
   },
-  "types": "src/index.d.ts"
+  "types": "src/index.d.ts",
+  "bin": {
+    "paidonchain-mcp": "bin/paidonchain-mcp.js"
+  }
 }

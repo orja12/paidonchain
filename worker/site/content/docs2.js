@@ -81,6 +81,43 @@ Wallet links: EIP-681 on EVM chains (token transfer, or \`value\` for \`token: "
 | \`signReceipt\`, \`canonicalize\`, \`receiptSigningBytes\` | receipt internals for self-hosted issuers |
 | \`PaidOnChainError\`, \`TRANSFER_TOPIC\` | error class with \`code\`; ERC-20 Transfer topic |
 
+## Testing with the mock chain
+
+\`chain: "mock"\` runs the real EVM verifier against an in-memory chain, so your tests cover confirmations, finality, underpayment, failed and reorganized transactions and look-alike tokens without a testnet or funds. The hosted API never accepts \`mock\`.
+
+\`\`\`js
+import { verifyPayment, createMockChain } from "paidonchain";
+
+const chain = createMockChain();                                   // or the shared one: resetMockChain()
+const tx = chain.pay({ to: SHOP, amount: "19.5" });                // also: token "native" | "fake", parts: ["10", "9.5"]
+await verifyPayment({ chain: "mock", mock: chain, tx, to: SHOP, minAmount: "19.5" });            // ok, 1 confirmation
+await verifyPayment({ chain: "mock", mock: chain, tx, to: SHOP, minAmount: "19.5", finality: "finalized" }); // NOT_FINAL
+chain.mine(2);                                                      // now finalized (2 blocks behind head)
+chain.fail(tx);   // FAILED_TX         chain.drop(tx);   // NOT_FOUND (a reorg)
+\`\`\`
+
+## Middleware: paywall and requireReceipt
+
+\`paidonchain/hono\`, \`paidonchain/express\` and \`paidonchain/next\` charge per request, with no dependencies (they work on the Web \`Request\` API). A request is paid with a spend token (\`x-spend-token\`, debiting a [prepaid meter](/docs/agents-pay-per-request#prepaid-meters)) or a transfer (\`x-payment: <chain>:<tx>\`, verified and claimed for that request). Anything else gets HTTP 402 with the price and how to pay; if PaidOnChain can't be reached the request isn't served (503). The signed receipt comes back in \`x-payment-receipt\`.
+
+\`\`\`js
+// Hono
+import { paywall } from "paidonchain/hono";
+app.use("/api/*", paywall({ apiKey: env.POC_KEY, price: "0.01", to: "0xYourAddress" }));   // c.get("payment")
+
+// Express (also Connect and node:http)
+import { paywall } from "paidonchain/express";
+app.use("/api", paywall({ apiKey: process.env.POC_KEY, price: "0.01", mode: "meter" }));      // req.payment
+
+// Next.js App Router
+import { withPaywall } from "paidonchain/next";
+export const GET = withPaywall(async (req, ctx, payment) => Response.json({ answer: 42 }), { apiKey: process.env.POC_KEY, price: "0.01", to: "0xYourAddress" });
+\`\`\`
+
+Each payment is bound to the request by \`request_digest\` = SHA-256 of \`"<METHOD> <path>?<query>"\` (pass \`digest\` to bind it to something else). A retry of the same request with the same transaction is answered again unbilled; the same transaction for a different request is refused (\`ALREADY_CLAIMED\`). For meters, send an \`idempotency-key\` header so retries never debit twice.
+
+\`requireReceipt\` (and \`withReceipt\` on Next.js) does the other side: it accepts a request only with a valid PaidOnChain receipt in \`x-payment-receipt\`, checked offline against the published keys (\`bindDigest: true\` also requires the receipt to be for this exact request). Useful for services behind a paywall that trust a payment made upstream.
+
 ## Browser usage
 
 The same code is served by the site at \`/lib/paidonchain.js\`, which is what the [Playground](/playground) imports. In production, bundle the npm package instead of loading it from our domain.

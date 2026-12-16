@@ -7,10 +7,12 @@ export { REGISTRY, NOT_SUPPORTED } from "./registry.js";
 export { TRANSFER_TOPIC } from "./adapters.js";
 export { tronAddressToHex, tronHexToAddress } from "./base58.js";
 export { signWebhook, verifyWebhook, parseSignatureHeader, webhookSigningBytes, WEBHOOK_DOMAIN } from "./webhooks.js";
+export { createMockChain, resetMockChain, defaultMockChain, MOCK_CHAIN, MOCK_USDC, MOCK_FAKE_USDC } from "./mock.js";
 import { PaidOnChainError, toUnits, clampTimeout } from "./core.js";
 import { REGISTRY } from "./registry.js";
 import { isSolanaAddress, base58Decode } from "./base58.js";
 import { verifyEvm, verifySolana, verifyTron, verifyBitcoin } from "./adapters.js";
+import { MOCK_CHAIN, MOCK_CHAIN_INFO, defaultMockChain } from "./mock.js";
 
 /**
  * Supported chains, keyed by id ("base", "ethereum", "solana", ...). Each entry has `family`, `name`,
@@ -92,15 +94,18 @@ export function resolveToken(c, token, decimals, allowBridged = false) {
  *  - minConfirmations: default per chain (3 on Base/Arbitrum); finality: "latest" | "safe" | "finalized"
  *  - rpc: a URL or list of URLs (failover in order); timeoutMs: per-request timeout (default 8000); fetch
  *  - details: also look up the block time on EVM chains when the RPC doesn't put it on logs (one extra call)
+ *  - chain "mock" (tests only): an in-memory chain; pass `mock: createMockChain()` or use the shared one
  *
  * Results also carry tokenAddress, decimals, blockHash, blockTime (ISO), logIndex where the chain provides them (else null).
  */
 export async function verifyPayment({
   chain = "base", tx, to, minAmount, minConfirmations, finality, token, decimals, allowBridged = false,
-  rpc, timeoutMs = 8000, fetch: fetchImpl = globalThis.fetch, details = false,
+  rpc, timeoutMs = 8000, fetch: fetchImpl = globalThis.fetch, details = false, mock,
 } = {}) {
   let c = CHAINS[chain];
-  if (!c) {
+  if (chain === MOCK_CHAIN) {   // tests only: an in-memory chain (src/mock.js); never a real payment
+    c = MOCK_CHAIN_INFO; fetchImpl = (mock ?? defaultMockChain()).fetch; rpc = undefined;
+  } else if (!c) {
     if (!(rpc && token)) throw new PaidOnChainError("BAD_CHAIN", `Unknown chain "${chain}". Pass rpc + token + decimals for custom chains.`);
     c = { key: chain, family: "evm", name: chain, rpcs: [], tokens: {}, confirmations: 3 };
   }

@@ -99,6 +99,17 @@ Layout: `src/` library + types · `worker/` hosted API and docs site (Cloudflare
 
 The library (`src/`, everything published to npm) and most of this repository are **MIT**. The managed-service features in `cloud/` are **AGPL-3.0-only**. See [LICENSING.md](./LICENSING.md).
 
+## Middleware, MCP and tests
+
+```js
+import { paywall } from "paidonchain/hono";            // also paidonchain/express and paidonchain/next
+app.use("/api/*", paywall({ apiKey: env.POC_KEY, price: "0.01", to: "0xYourAddress" }));   // 402 until paid
+```
+
+- **Agents:** prepaid meters (top up once, debit per call with spend tokens) and an MCP server: `npx -y -p paidonchain paidonchain-mcp` ([guide](https://paidonchain.dev/docs/agents-pay-per-request)).
+- **Tests:** `verifyPayment({ chain: "mock", mock: createMockChain(), ... })` runs the real verifier against an in-memory chain ([docs](https://paidonchain.dev/docs/library#testing-with-the-mock-chain)).
+- **Audits:** version 2 receipts are hash-chained per account; `checkStatement()` verifies a signed month offline ([receipts](https://paidonchain.dev/docs/receipts#journal-and-statements)).
+
 ## Honest limits
 
 - Your app decides which order a payment belongs to. Use `claim: true` on the hosted API, or a unique `(chain, tx)` in your database, so a transaction can't pay twice.
