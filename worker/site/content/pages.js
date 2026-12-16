@@ -312,6 +312,12 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 
 ## Unreleased
 
+**Finality guardrails**
+- Every payment accepted at "confirmed" (watches, hosted checkouts, \`POST /v1/verify\` with \`claim: true\`) is checked again at the chain's finality horizon: \`payment.finalized\`, or \`payment.reverted\` if it failed, stopped paying or disappeared (3 misses in a row), or \`payment.finality_unresolved\` after 48 hours
+- Claims carry \`finality\` (\`confirmed\`, \`finalized\`, \`reverted\`); a reverted claim keeps its lock
+- Checkouts take \`fulfill_at: "finalized"\` to become paid only once final; a paid checkout whose payment is reverted becomes \`reverted\` (\`checkout.reverted\`)
+- Note: endpoints subscribed to all events now also receive \`payment.finalized\` for confirmed payments
+
 **Plans open, account deletion, legal updates**
 - The site and hosted API now live at **paidonchain.dev**; private support, billing, Business quotes and security reports at [support@paidonchain.dev](mailto:support@paidonchain.dev?subject=PaidOnChain%20support)
 - Paid plans are open: buy Pro from the [console](/console#billing); [Pricing](/pricing) shows whether buying is open on the deployment you're using

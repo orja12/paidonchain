@@ -367,13 +367,21 @@ export default {
           if (orderId != null) Object.assign(out, { order_id: orderId }, await buildReceipt(env, url.origin, { chain, tx: b.tx, to: b.to, minAmount, orderId, r }).catch(() => ({ receipt: null, receipt_error: "SIGNING_ERROR" })));
           if (wantClaim && r.ok) {
             let c;
-            try { c = await ledger.claim({ chain, tx: txKey, order_id: orderId, result: r, receipt: out.receipt ?? null }); }
+            const atFinal = (b.finality ?? CHAINS[chain].finality) === "finalized";
+            try { c = await ledger.claim({ chain, tx: txKey, order_id: orderId, result: r, receipt: out.receipt ?? null, finality: atFinal ? "finalized" : null }); }
             catch { await unbill(env, acct, spent); return err("CLAIMS_UNAVAILABLE", "Claims ledger unavailable; not billed. Retry.", 503, rid); }
             if (c.status === "conflict") {   // lost a race with a concurrent request for another order
               await unbill(env, acct, spent);
               return json({ ok: false, code: "ALREADY_CLAIMED", error: `This transaction was already claimed by order_id "${c.claim.order_id}" (not billed).`, order_id: c.claim.order_id, claimed_at: c.claim.claimed_at, receipt: c.claim.receipt, billed: "none", request_id: rid }, 409, rid);
             }
-            out.claim = { status: c.status, claimed_at: c.claim.claimed_at };
+            out.claim = { status: c.status, claimed_at: c.claim.claimed_at, finality: c.claim.finality };
+            // finality guardrail: a claim accepted before final depth is re-checked later (payment.finalized / payment.reverted)
+            if (c.status === "new" && !atFinal) {
+              try {
+                await ledger.finality("schedule", { spec: { chain, tx: txKey, to: String(b.to), minAmount: String(minAmount), token: b.token ?? undefined, decimals: b.decimals ?? undefined,
+                  allowBridged: b.allow_bridged === true, orderId, claimed: true, issuer: url.origin }, original: r, receipt: out.receipt ?? null });
+              } catch { /* best effort: the claim stands; GET /v1/claims shows finality "confirmed" */ }
+            }
           }
           out.usage = await usageOf(env, acct);
           return json(out, 200, rid);
@@ -544,6 +552,8 @@ async function watchSpec(b, origin) {
   if (b.claim != null && typeof b.claim !== "boolean") return { error: ["BAD_CLAIM", "claim must be true or false"] };
   if (b.claim === true && orderId == null) return { error: ["BAD_CLAIM", "claim: true requires order_id"] };
   if (b.until != null && !["confirmed", "finalized"].includes(b.until)) return { error: ["BAD_UNTIL", "until must be confirmed or finalized"] };
+  if (b.fulfill_at != null && !["confirmed", "finalized"].includes(b.fulfill_at)) return { error: ["BAD_FULFILL_AT", "fulfill_at must be confirmed or finalized"] };
+  if (b.until != null && b.fulfill_at != null && b.until !== b.fulfill_at) return { error: ["BAD_FULFILL_AT", "until and fulfill_at must match when both are given"] };
   if (b.finality != null && !["latest", "safe", "finalized"].includes(b.finality)) return { error: ["BAD_FINALITY", "finality must be latest, safe or finalized"] };
   if (b.expires_in != null && !(Number.isInteger(b.expires_in) && b.expires_in >= 60 && b.expires_in <= 86400)) return { error: ["BAD_EXPIRES", "expires_in must be 60-86400 seconds"] };
   const minConf = b.min_confirmations;
@@ -552,7 +562,7 @@ async function watchSpec(b, origin) {
   catch (e) { if (e.code !== "UNSUPPORTED") return { error: [e.code || "BAD_REQUEST", e.message] }; }
   if (b.decimals != null && !(Number.isInteger(b.decimals) && b.decimals >= 0 && b.decimals <= 36)) return { error: ["BAD_DECIMALS", "decimals must be an integer 0-36"] };
   return { chain, tx: normTx(chain, b.tx), to: String(b.to), minAmount: String(minAmount), token: b.token ?? undefined, decimals: b.decimals ?? undefined,
-    allowBridged: b.allow_bridged === true, finality: b.finality ?? undefined, until: b.until ?? "confirmed", expiresIn: b.expires_in ?? undefined,
+    allowBridged: b.allow_bridged === true, finality: b.finality ?? undefined, until: b.until ?? b.fulfill_at ?? "confirmed", expiresIn: b.expires_in ?? undefined,
     minConfirmations: minConf == null ? undefined : Math.min(Math.max(Number(minConf), CHAINS[chain].family === "solana" ? 0 : 1), 64),
     orderId, claim: b.claim === true, issuer: String(origin) };
 }

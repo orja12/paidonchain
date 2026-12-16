@@ -10,8 +10,10 @@ import { verifyPayment, signWebhook, CHAINS } from "../src/index.js";
 import { rpcFor, getSigner, buildReceipt } from "../worker/core.js";
 import { Checkouts } from "./checkout.js";
 import { Billing } from "./billing.js";
+import { Finality } from "./finality.js";
 
-export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired", "checkout.paid", "checkout.expired", "checkout.renewal_due",
+export const EVENT_TYPES = ["payment.detected", "payment.confirmed", "payment.finalized", "payment.reverted", "payment.finality_unresolved", "payment.overpaid", "payment.underpaid", "payment.failed", "payment.expired",
+  "checkout.paid", "checkout.expired", "checkout.reverted", "checkout.renewal_due",
   "billing.plan_activated", "billing.renewal_due", "billing.grace_started", "billing.downgraded", "billing.cancelled", "ping"];
 export const EVENT_API_VERSION = "2026-12-15";
 const RETRY_DELAYS_S = [10, 60, 300, 1800, 7200, 21600];   // 7 attempts over about 8.6 hours
@@ -63,6 +65,7 @@ export class Hooks {
     this.sql.exec("CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries (status, next_at)");
     this.checkouts = new Checkouts(ctx, env, this);
     this.billing = new Billing(ctx, this);
+    this.finality = new Finality(ctx, env, this);
   }
 
   rows(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
@@ -212,18 +215,23 @@ export class Hooks {
           claim = { status: c.status, claimed_at: c.claim.claimed_at };
         }
         const finalizedAlready = s.finality === "finalized" || (CHAINS[w.chain]?.family === "solana" && (s.finality ?? CHAINS[w.chain].finality) === "finalized");
-        await this.emit("payment.confirmed", this.eventData(w, s, r, { receipt, claim }));
+        if (finalizedAlready && claim) this.ledger.setClaimFinality(w.chain, w.tx, "finalized", now);
+        this.sql.exec("UPDATE watches SET status = ? WHERE id = ?", finalizedAlready && s.until === "finalized" ? "finalized" : "confirmed", w.id);
+        await this.emit("payment.confirmed", this.eventData(w, s, r, { receipt, claim, finality: finalizedAlready ? "finalized" : "confirmed" }));
         if (r.overpaid) await this.emit("payment.overpaid", this.eventData(w, s, r, { receipt }));
-        if (s.until === "finalized" && !finalizedAlready) {
-          this.sql.exec("UPDATE watches SET phase = 'finalize', checks = 0 WHERE id = ?", w.id);
-          return this.reschedule({ ...w, checks: 0 }, now, {});
+        if (finalizedAlready) {   // checked at final depth already: nothing left to re-check
+          if (s.until === "finalized") await this.emit("payment.finalized", this.eventData(w, s, r, { receipt, finality: "finalized" }));
+          return;
         }
-        if (s.until === "finalized") await this.emit("payment.finalized", this.eventData(w, s, r, { receipt }));
-        this.sql.exec("UPDATE watches SET status = ? WHERE id = ?", s.until === "finalized" ? "finalized" : "confirmed", w.id);
+        // finality guardrail: re-check at the chain's finality horizon -> payment.finalized or payment.reverted
+        await this.finality.schedule({ chain: w.chain, tx: w.tx, to: s.to, minAmount: s.minAmount, token: s.token, decimals: s.decimals, allowBridged: !!s.allowBridged,
+          orderId: s.orderId ?? null, claimed: !!claim, watchId: w.id, checkoutId: s.checkoutId ?? null, issuer: s.issuer }, { original: r, receipt });
         return;
       }
+      // watches created before finality re-checks existed may still be in this phase
       this.sql.exec("UPDATE watches SET status = 'finalized' WHERE id = ?", w.id);
-      await this.emit("payment.finalized", this.eventData(w, s, r));
+      this.ledger.setClaimFinality(w.chain, w.tx, "finalized", now);
+      await this.emit("payment.finalized", this.eventData(w, s, r, { finality: "finalized" }));
       return;
     }
     if (r.code === "UNDERPAID") {
@@ -298,7 +306,7 @@ export class Hooks {
   nextDue() {
     const a = this.one("SELECT MIN(next_check_at) AS t FROM watches WHERE status = 'watching'")?.t;
     const b = this.one("SELECT MIN(next_at) AS t FROM deliveries WHERE status = 'pending'")?.t;
-    const ts = [a, b, ...this.checkouts.nextDue(), ...this.billing.nextDue()].filter(x => x != null);
+    const ts = [a, b, ...this.checkouts.nextDue(), ...this.billing.nextDue(), ...this.finality.nextDue()].filter(x => x != null);
     return ts.length ? Math.min(...ts) : null;
   }
   async schedule() {
@@ -312,6 +320,7 @@ export class Hooks {
     const now = Date.now();
     for (const d of this.rows("SELECT * FROM deliveries WHERE status = 'pending' AND next_at <= ? ORDER BY next_at LIMIT ?", now, MAX_DELIVERIES_PER_RUN)) await this.deliver(d);
     for (const w of this.rows("SELECT * FROM watches WHERE status = 'watching' AND next_check_at <= ? ORDER BY next_check_at LIMIT ?", now, MAX_WATCHES_PER_RUN)) await this.checkWatch(w);
+    await this.finality.run(now);
     await this.checkouts.run(now);
     await this.billing.run(now);
     // deliveries created during this run go out on the next alarm (at least 1 s later)

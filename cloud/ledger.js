@@ -30,6 +30,8 @@ export class Ledger {
       PRIMARY KEY (chain, tx)
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS claims_by_time ON claims (claimed_at DESC)");
+    // finality of the claimed payment: confirmed (default) -> finalized | reverted (cloud/finality.js)
+    for (const col of ["finality TEXT", "finality_at INTEGER"]) { try { this.sql.exec("ALTER TABLE claims ADD COLUMN " + col); } catch { /* column exists */ } }
     this.hooks = new Hooks(this.ctx, this.env, this);   // watcher, events and webhooks for the same account
     this.usage = new Usage(this.ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
   }
@@ -45,7 +47,8 @@ export class Ledger {
   async alarm() { return this.hooks.alarm(); }
 
   row(r) {
-    return r ? { chain: r.chain, tx: r.tx, order_id: r.order_id, claimed_at: new Date(r.claimed_at).toISOString(), result: JSON.parse(r.result), receipt: r.receipt ? JSON.parse(r.receipt) : null } : null;
+    return r ? { chain: r.chain, tx: r.tx, order_id: r.order_id, claimed_at: new Date(r.claimed_at).toISOString(), result: JSON.parse(r.result), receipt: r.receipt ? JSON.parse(r.receipt) : null,
+      finality: r.finality || "confirmed", finality_at: r.finality_at ? new Date(r.finality_at).toISOString() : null } : null;
   }
 
   get(chain, tx) {
@@ -53,13 +56,20 @@ export class Ledger {
   }
 
   /** Atomically claim (chain, tx) for order_id. Returns { status: "new" | "existing" | "conflict", claim }. */
-  claim({ chain, tx, order_id, result, receipt }) {
+  claim({ chain, tx, order_id, result, receipt, finality = null }) {
     // No await between the lookup and the insert: inside a Durable Object this block cannot interleave.
     const existing = this.get(chain, tx);
     if (existing) return { status: existing.order_id === order_id ? "existing" : "conflict", claim: existing };
-    this.sql.exec("INSERT INTO claims (chain, tx, order_id, claimed_at, result, receipt) VALUES (?, ?, ?, ?, ?, ?)",
-      chain, tx, order_id, Date.now(), JSON.stringify(result), receipt ? JSON.stringify(receipt) : null);
+    const now = Date.now();
+    this.sql.exec("INSERT INTO claims (chain, tx, order_id, claimed_at, result, receipt, finality, finality_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      chain, tx, order_id, now, JSON.stringify(result), receipt ? JSON.stringify(receipt) : null, finality === "finalized" ? "finalized" : "confirmed", finality === "finalized" ? now : null);
     return { status: "new", claim: this.get(chain, tx) };
+  }
+
+  /** Record the finality outcome of a claimed payment. Returns the claim, or null when the tx was not claimed. */
+  setClaimFinality(chain, tx, finality, at = Date.now()) {
+    this.sql.exec("UPDATE claims SET finality = ?, finality_at = ? WHERE chain = ? AND tx = ?", finality, at, chain, tx);
+    return this.get(chain, tx);
   }
 
   release(chain, tx) {
@@ -103,6 +113,9 @@ export class Ledger {
       case "/hooks/watches": out = { watches: this.hooks.listWatches(q.get("limit"), q.get("status")) }; break;
       case "/hooks/watches/get": out = { watch: this.hooks.getWatch(q.get("id")) }; break;
       case "/hooks/watches/cancel": out = await this.hooks.cancelWatch(body.id); break;
+      case "/finality/schedule": out = await this.hooks.finality.schedule(body.spec, { original: body.original ?? null, receipt: body.receipt ?? null }); break;
+      case "/finality/list": out = { rechecks: this.hooks.finality.list(q.get("limit"), q.get("status")) }; break;
+      case "/finality/get": out = { recheck: this.hooks.finality.forTx(q.get("chain"), q.get("tx")) }; break;
       case "/account/delete": await this.wipe(); out = { deleted: true }; break;
       case "/billing/state": out = { billing: this.hooks.billing.state() }; break;
       case "/billing/activate": out = await this.hooks.billing.activate(body); break;
@@ -142,6 +155,7 @@ export function ledgerFor(env, accountId) {
     claim: rec => call("/claim", rec),
     release: (chain, tx) => call("/release", { chain, tx }).then(x => x.released),
     hooks: (path, body) => call("/hooks/" + path, body),
+    finality: (path, body) => call("/finality/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
     deleteAll: () => call("/account/delete", {}),

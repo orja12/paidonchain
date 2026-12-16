@@ -28,7 +28,7 @@ globalThis.fetch = async (u, o) => {
   const result = b.method === "eth_blockNumber" ? "0x" + chain.head.toString(16) : b.method === "eth_getTransactionReceipt" ? (chain.mined ? rc : null) : b.method === "eth_getBlockByNumber" ? { number: "0x" + (chain.head - 2).toString(16) } : null;
   return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
 };
-const due = l => { l.sql.exec("UPDATE watches SET next_check_at = 0 WHERE status = 'watching'"); l.sql.exec("UPDATE deliveries SET next_at = 0 WHERE status = 'pending'"); };
+const due = l => { l.sql.exec("UPDATE watches SET next_check_at = 0 WHERE status = 'watching'"); l.sql.exec("UPDATE deliveries SET next_at = 0 WHERE status = 'pending'"); l.sql.exec("UPDATE rechecks SET due_at = 0 WHERE status = 'pending'"); };
 const run = async l => { due(l); await l.alarm(); };
 const types = l => l.hooks.listEvents(100).map(e => e.type).reverse();
 const spec = (o = {}) => ({ chain: "base", tx: TX, to: SELLER, minAmount: "19", until: "confirmed", issuer: "https://api.test", ...o });
@@ -66,13 +66,18 @@ test("watcher: detected -> confirmed with signed receipt and claim, signed deliv
   assert.deepEqual(types(l), ["payment.detected"]);
   chain.head = 0x70; await run(l);                // 13 confirmations
   assert.deepEqual(types(l), ["payment.detected", "payment.confirmed"]);
+  assert.equal(l.hooks.getWatch(watch.id).status, "confirmed");
+  assert.equal(l.get("base", TX).finality, "confirmed");
+  await run(l);                                   // finality re-check: block 0x64 is below the finalized head (0x6e) -> finalized
+  assert.deepEqual(types(l), ["payment.detected", "payment.confirmed", "payment.finalized"]);
   await run(l);                                   // flush deliveries
-  const w = l.hooks.getWatch(watch.id); assert.equal(w.status, "confirmed");
+  const w = l.hooks.getWatch(watch.id); assert.equal(w.status, "finalized");
+  assert.equal(l.get("base", TX).finality, "finalized");
   const confirmed = l.hooks.listEvents(10, "payment.confirmed")[0];
   assert.equal(confirmed.data.claim.status, "new"); assert.equal(l.get("base", TX).order_id, "A-1");
   assert.equal((await checkVerifyReceipt(confirmed.data.receipt, { keys: [PUB], orderId: "A-1", requireOk: true })).valid, true);
   // deliveries: endpoint A got both events, the filtered one only the confirmation; every body is signed
-  assert.equal(received.filter(r => r.url.endsWith("/a")).length, 2);
+  assert.equal(received.filter(r => r.url.endsWith("/a")).length, 3);
   assert.deepEqual(received.filter(r => r.url.endsWith("/only-confirmed")).map(r => r.headers["paidonchain-event"]), ["payment.confirmed"]);
   for (const r of received) assert.equal((await verifyWebhook({ body: r.body, signature: r.headers["paidonchain-signature"], keys: [PUB] })).valid, true);
   assert.equal(ctx.alarm, null, "nothing pending -> no alarm, no quota used");
@@ -82,8 +87,8 @@ test("watcher: until finalized, underpaid, already claimed, expiry", async () =>
   received.length = 0; hookStatus = 200; Object.assign(chain, { head: 0x70, mined: true, paid: 19e6 });
   const l = new Ledger(fakeCtx(), { RECEIPT_SIGNING_JWK: JSON.stringify(JWK) });
   const { watch } = await l.hooks.addWatch(spec({ until: "finalized" }), 25);
-  await run(l);   // confirmed; finalized head (0x6e) is above block 0x64 -> finalized on the next check
-  assert.equal(l.hooks.getWatch(watch.id).status, "watching");
+  await run(l);   // confirmed; the finality re-check finalizes it on the next run (finalized head 0x6e is above block 0x64)
+  assert.equal(l.hooks.getWatch(watch.id).status, "confirmed");
   await run(l);
   assert.equal(l.hooks.getWatch(watch.id).status, "finalized");
   assert.deepEqual(types(l), ["payment.confirmed", "payment.finalized"]);

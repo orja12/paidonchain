@@ -40,6 +40,7 @@ The button opens the payment page in a new window: no iframe, cookies or trackin
 | \`success_url\`, \`cancel_url\` | https links shown after payment / as a cancel button |
 | \`expires_in\` | 300-604800 seconds (default 3600) |
 | \`until\` | \`confirmed\` (default) or \`finalized\` |
+| \`fulfill_at\` | \`confirmed\` (default) or \`finalized\`: with \`finalized\`, the checkout stays \`pending\` until the payment is final, then \`checkout.paid\` fires ([finality](/docs/webhooks#finality)) |
 | \`unique_amount\` | default \`true\`: adds 1-999 tiny units (under $0.001 for stablecoins) so the page can detect the payment automatically |
 | \`renew_every_days\`, \`renew_notice_days\` | subscriptions: see [renewals](#renewals) |
 | \`customer_ref\`, \`metadata\` | your references, returned in webhooks (metadata up to 1 KB) |

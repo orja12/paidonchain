@@ -41,11 +41,26 @@ A watch costs **one verification**, however many times it checks the chain. Watc
 | \`payment.detected\` | the transaction is on chain but not yet confirmed enough |
 | \`payment.confirmed\` | paid in full with the required confirmations (includes \`receipt\` and \`claim\` when requested) |
 | \`payment.overpaid\` | sent together with \`payment.confirmed\` when more than \`min_amount\` arrived |
-| \`payment.finalized\` | with \`until: "finalized"\`: the block is final |
+| \`payment.finalized\` | the payment was checked again at the chain's finality horizon and is still there (\`data.finality: "finalized"\`); sent for every confirmed payment, see [Finality](#finality) |
+| \`payment.reverted\` | after confirmation, the transaction failed, no longer pays, or disappeared (reorg); includes the original \`receipt\`, \`original_result\` and the \`claim\` now marked \`reverted\` |
+| \`payment.finality_unresolved\` | still not final 48 hours after confirmation (or the stored request can no longer be checked) |
 | \`payment.underpaid\` | confirmed, but less than \`min_amount\` |
 | \`payment.failed\` | the transaction failed, paid someone else (\`NO_TRANSFER\`), or was already claimed by another order (\`ALREADY_CLAIMED\`) |
 | \`payment.expired\` | not confirmed before \`expires_in\` |
+| \`checkout.reverted\` | a paid checkout's payment was reverted (see [Finality](#finality)) |
 | \`ping\` | test deliveries |
+
+## Finality
+
+A payment accepted at **confirmed** is checked again once the chain treats it as final: the \`finalized\` block on EVM chains, a solidified block on Tron, \`finalized\` commitment on Solana, and 6 blocks on Bitcoin. This covers watches, hosted checkouts and \`POST /v1/verify\` calls with \`claim: true\`.
+
+- Still there at final depth: \`payment.finalized\`, and the claim's \`finality\` becomes \`finalized\`.
+- Failed, no longer paying, or not found on 3 checks in a row: \`payment.reverted\`, and the claim's \`finality\` becomes \`reverted\`. The claim is kept so no other order can take the transaction; release it with \`POST /v1/claims/release\` if you decide to.
+- Still not final after 48 hours: \`payment.finality_unresolved\`.
+
+The first re-check waits for the chain's usual horizon (about 16 minutes on Ethereum, 20 on rollups, a minute on fast-finality chains, an hour on Bitcoin), then backs off to at most 30 minutes. An RPC that rejects the \`finalized\` block tag is checked by depth instead (twice the chain's default confirmations, at least 12). A payment verified with \`finality: "finalized"\` (and Solana payments, finalized by default) is already final and isn't checked again.
+
+For automated fulfillment that must never act on a payment that could still be reorganized away, create checkouts with \`fulfill_at: "finalized"\`: the checkout stays \`pending\` until \`payment.finalized\`, then becomes \`paid\`. On watches, \`fulfill_at\` is the same as \`until\`.
 
 Every event has the same envelope; \`data.result\` is the [verification result](/docs/api#response-http-200).
 
