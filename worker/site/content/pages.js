@@ -275,29 +275,26 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 ## Shipped
 
 - **Paid plans (December 2026):** Pro ($29 per 30 days) and Business (by quote), paid with non-custodial stablecoin checkout; self-service account deletion
-- **Library 0.5.0:** receipt v2 with journal and statements, Hono / Express / Next.js middleware, \`paidonchain-mcp\`, \`paidonchain/x402\` and the mock chain
+- **Library 0.5.0 (on npm):** receipt v2 with journal and statements, Hono / Express / Next.js middleware, \`paidonchain-mcp\`, \`paidonchain/x402\` and the mock chain
 - **Library 0.4.0:** \`verifyWebhook\`, \`signWebhook\` and \`parseSignatureHeader\` with TypeScript types
 - **Hosted API (December 2026):** merchant console and key rotation (beta); hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
+- **v0.5 (December 2026):** own domain (paidonchain.dev); finality guardrails; receipt v2 with a per-account hash chain and signed monthly statements; prepaid meters with spend tokens; ordered events and a live stream; server-side address watching; risk signals; batch verification; x402 settlement checks; reconciliation and accounting exports
 - **v0.4:** webhook signature verification in the library (\`verifyWebhook\`)
 - **v0.3:** 24 EVM networks, Solana, Tron and Bitcoin; USDC, USDT, EURC, DAI and native coins; bridged-token opt-in; testnets; chain directory
 - **v0.2:** Ed25519-signed receipts (hosted key \`poc-2026-12\`), RPC failover and timeouts, finality options, TypeScript types, new docs site
 
 ## Now
 
-- Moving the hosted API to its own domain and higher platform limits
+- Higher platform limits for the hosted API (paid Workers plan and observability)
+- Testing the Xero, QuickBooks and Fiken exports against real imports
 
 ## Next
 
 - WooCommerce plugin (a payment gateway built on hosted checkout and signed webhooks)
 - Ready-to-deploy Telegram and Discord paid-access bot templates
 - A small Python package with the same checks and receipt verification
-- More recipes: Express, Hono, Django, Go, PHP
+- More recipes: Django, Go, PHP
 - Additional chains once issuer-native stablecoins and reliable public RPCs exist
-
-## Later (exploring)
-
-- Address watching without a transaction hash (scan for incoming transfers to a merchant address)
-- Accounting integrations (CSV mapping for common bookkeeping tools)
 
 ## Not planned
 
@@ -311,7 +308,7 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
-## v0.5.0 (December 2026)
+## v0.5.0 (2026-12-16, on npm)
 
 **Address watching, ordered events and risk signals (hosted)**
 - \`POST /v1/addresses\`: register your own receiving addresses; incoming issuer-token (and, with your own RPC, native) transfers are found, verified and matched to open checkouts or meters, else \`payment.unmatched\` ([guide](/docs/address-watching))
@@ -333,7 +330,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 **Receipt v2, journal and statements**
 - Hosted receipts are now version 2: audit fields (\`from\`, \`senders\`, \`token_address\`, \`decimals\`, \`block_hash\`, \`block_time\`, \`log_index\`, \`finality\`, \`account\`, \`request_digest\`) and a per-account hash chain (\`seq\`, \`prev\`), signed under their own prefix
 - \`GET /v1/journal\` lists your receipts in order; \`GET /v1/statements/YYYY-MM\` signs a month (count, seq range, chain anchor and head, Merkle root) for offline audits ([receipts](/docs/receipts#journal-and-statements))
-- Library (next release, 0.5.0): \`checkVerifyReceipt\` accepts version 2; new \`verifyReceiptChain\`, \`checkStatement\`, \`receiptHash\`, \`merkleRoot\`; verification results carry \`tokenAddress\`, \`decimals\`, \`blockHash\`, \`blockTime\`, \`logIndex\` (and \`details: true\` looks up the EVM block time). Until you upgrade, send \`receipt_version: 1\` to keep version 1 receipts
+- Library 0.5.0: \`checkVerifyReceipt\` accepts version 2; new \`verifyReceiptChain\`, \`checkStatement\`, \`receiptHash\`, \`merkleRoot\`; verification results carry \`tokenAddress\`, \`decimals\`, \`blockHash\`, \`blockTime\`, \`logIndex\` (and \`details: true\` looks up the EVM block time). Until you upgrade, send \`receipt_version: 1\` to keep version 1 receipts
 - Fixed: a per-request usage snapshot could be stored with the account record and shown later
 
 **Finality guardrails**
