@@ -161,6 +161,7 @@ export class Finality {
     this.sql.exec("UPDATE rechecks SET status = 'reverted', resolved_at = ? WHERE id = ?", now, row.id);
     const claim = this.hooks.ledger.setClaimFinality(row.chain, row.tx, "reverted", now);
     if (s.watchId) this.sql.exec("UPDATE watches SET status = 'reverted' WHERE id = ?", s.watchId);
+    if (s.meter && this.hooks.ledger.meters) await this.hooks.ledger.meters.onReverted(s.meter, row.chain, row.tx, r.code);
     await this.hooks.emit("payment.reverted", this.eventData(row, s, r, {
       reason: r.code, original_result: row.original ? JSON.parse(row.original) : null, receipt: this.receiptOf(row),
       claim: claim ? { status: "reverted", order_id: claim.order_id, claimed_at: claim.claimed_at } : null }));

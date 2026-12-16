@@ -192,6 +192,12 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 501 | \`CLAIMS_UNAVAILABLE\` | this deployment has no claims ledger (self-hosted without the Durable Object binding) |
 | 503 | \`CLAIMS_UNAVAILABLE\` | the claims ledger did not answer; retry |
 | 400-503 | \`BILLING_NOT_OPEN\`, \`BAD_PLAN\`, \`ALREADY_SUBSCRIBED\`, \`BILLING_MISCONFIGURED\`, \`BAD_ACCOUNT\`, \`BAD_PERIOD\` | [plans and billing](/docs/plans-billing#endpoints) |
+| 400 | \`BAD_PAYER\`, \`BAD_UNIT\`, \`BAD_PAY_TO\`, \`BAD_IDEMPOTENCY_KEY\`, \`BAD_LIMIT\`, \`BAD_LABEL\` | meters: invalid payer id (1-128 of \`A-Za-z0-9._:@-\`), unit (USD or EUR), pay-to address, idempotency key, token limit or label |
+| 400 / 401 | \`SPEND_TOKEN_REQUIRED\`, \`BAD_SPEND_TOKEN\` | \`POST /v1/meters/debit\` without a spend token / an unknown or malformed one |
+| 402 | \`INSUFFICIENT_BALANCE\` | the payer's balance is below \`amount\`; \`top_up\` lists where to pay and how much is needed |
+| 403 | \`OVER_TOKEN_LIMIT\`, \`TOKEN_REVOKED\`, \`TOKEN_EXPIRED\`, \`TOKEN_PAYER_MISMATCH\` | spend token limits, revocation, expiry, or a token used for another payer |
+| 409 | \`IDEMPOTENCY_CONFLICT\` | the \`idempotency_key\` was already used for a different debit |
+| 501 / 503 | \`METERS_UNAVAILABLE\` | meters are not enabled on this deployment / not reachable (retry) |
 | 400 | \`BAD_RECEIPT_VERSION\` | \`receipt_version\` is not 1 or 2 |
 | 400 | \`BAD_REQUEST_DIGEST\` | \`request_digest\` is not 64 lowercase hex characters |
 | 400 | \`BAD_FULFILL_AT\` | \`fulfill_at\` is not \`confirmed\` or \`finalized\` (watches, checkouts) |
@@ -214,6 +220,12 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`POST /v1/keys/rotate\` | key | replace your key; the old one stops working within about a minute, and usage, claims, webhooks and checkouts stay with the account |
 | \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
 | \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin) |
+| \`POST /v1/meter-settings\` | key | where payers top up: \`pay_to\` per chain, \`tokens\`, \`min_topup\` ([prepaid meters](/docs/agents-pay-per-request#prepaid-meters)) |
+| \`POST /v1/meters/{payer}/topups\` | key | verify a stablecoin transfer to you and credit it to the payer (one verification; claims the tx) |
+| \`POST /v1/meters/{payer}/debit\` | key | debit \`amount\` with an \`idempotency_key\`; 402 \`INSUFFICIENT_BALANCE\` with top-up options |
+| \`POST /v1/meters/debit\` | key + spend token | debit the payer a \`spend_token\` names, within its limits |
+| \`GET /v1/meters\`, \`GET /v1/meters/{payer}\` | key | balances, entries (top-ups, debits, reversals) and tokens |
+| \`POST\`/\`GET /v1/meters/{payer}/tokens\`, \`POST …/tokens/{id}/revoke\` | key | create (shown once), list and revoke spend tokens |
 | \`GET /v1/journal?after=…&limit=…\` | key | your receipts in order, each with \`seq\` and its hash ([journal](/docs/receipts#journal-and-statements)) |
 | \`GET /v1/statements/YYYY-MM\` | key | signed statement for a month; \`?receipts=1\` also returns its receipts ([statements](/docs/receipts#journal-and-statements)) |
 | \`GET /v1/claims?chain=…&tx=…\` | key | is this transaction claimed, and by which \`order_id\` |

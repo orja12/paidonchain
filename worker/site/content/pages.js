@@ -206,13 +206,13 @@ export function pricing(c) {
 <li>MIT library and Cloudflare Worker</li><li>Unlimited verifications (your RPC limits apply)</li><li>Your own receipt signing key and domain</li><li>Community support via GitHub issues</li></ul>
 <a class="btn" href="/docs/self-hosting">Self-hosting guide</a></div>
 <div class="tier feature"><span class="pill live">Available</span><h2>Hosted</h2><div class="price">${c.FREE_PER_MONTH} free / month</div><ul>
-<li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>All chains and tokens, signed receipts</li><li>Webhooks, double-claim protection and hosted checkout (beta), within Free plan limits</li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
+<li>Then ${perCheck} USDC per verification, prepaid</li><li>Credits: send at least ${esc(c.MIN_PURCHASE_USDC)} USDC (= ${minChecks.toLocaleString("en-US")} verifications), redeem with <code>POST /v1/credits</code></li><li>All chains and tokens, signed receipts</li><li>Webhooks, double-claim protection and hosted checkout (beta), within Free plan limits</li><li>Prepaid meters for agents: 5 payers, 10,000 debits a month</li><li>Invalid requests and RPC failures are not billed</li><li>Best effort, no SLA</li></ul>
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
 <div class="tier${c.billingOpen ? "" : " dim"}">${c.billingOpen ? '<span class="pill live">Available</span>' : '<span class="pill planned">Opening soon</span>'}<h2>Pro</h2><div class="price">$29 / month</div><ul>
-<li>50,000 verifications a month included, then credits</li><li>10 webhook endpoints, 1,000 active watches, 1,000 open checkouts</li><li>Longer event and delivery history</li><li>Paid in USDC or USDT with a non-custodial checkout; renewal link each month, 3-day grace, never auto-debited</li></ul>
+<li>50,000 verifications a month included, then credits</li><li>10 webhook endpoints, 1,000 active watches, 1,000 open checkouts</li><li>Prepaid meters: 1,000,000 debits a month</li><li>Longer event and delivery history</li><li>Paid in USDC or USDT with a non-custodial checkout; renewal link each month, 3-day grace, never auto-debited</li></ul>
 ${c.billingOpen ? '<a class="btn primary" href="/console#billing">Upgrade in the console</a> <a class="btn" href="/docs/plans-billing">How plans work</a>' : '<a class="btn" href="/docs/plans-billing">How plans work</a>'}</div>
 <div class="tier${c.billingOpen ? "" : " dim"}">${c.billingOpen ? '<span class="pill live">By quote</span>' : '<span class="pill planned">Opening soon</span>'}<h2>Business</h2><div class="price">From $149 / month</div><ul>
-<li>Custom quote for high volume or custom terms</li><li>No monthly verification cap; 50 webhook endpoints</li><li>Limits, period and price agreed in the quote; paid like Pro</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
+<li>Custom quote for high volume or custom terms</li><li>No monthly verification or meter debit cap; 50 webhook endpoints</li><li>Limits, period and price agreed in the quote; paid like Pro</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
 <a class="btn" href="/contact">Ask for a quote</a></div>
 </div></div>
 <section class="wrap fit" aria-labelledby="fit-h">
@@ -311,6 +311,11 @@ export const CHANGELOG = `
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
 ## Unreleased
+
+**Prepaid meters for agents**
+- Top up once, debit per call: \`POST /v1/meters/{payer}/topups\` verifies a stablecoin transfer to your own address and credits it (the transaction is claimed, so it tops up once); \`POST /v1/meters/{payer}/debit\` debits with an \`idempotency_key\` and returns a signed debit receipt, or 402 with top-up options
+- Spend tokens with per-call and per-day limits, expiry and revocation (\`POST /v1/meters/debit\`); top-ups reverted after crediting are taken back (\`meter.topup_reverted\`)
+- Plan limits: Free 5 payers and 10,000 debits a month, Pro 10,000 payers and 1,000,000 debits, Business no debit cap ([guide](/docs/agents-pay-per-request#prepaid-meters))
 
 **Receipt v2, journal and statements**
 - Hosted receipts are now version 2: audit fields (\`from\`, \`senders\`, \`token_address\`, \`decimals\`, \`block_hash\`, \`block_time\`, \`log_index\`, \`finality\`, \`account\`, \`request_digest\`) and a per-account hash chain (\`seq\`, \`prev\`), signed under their own prefix

@@ -85,6 +85,52 @@ if (r.status === 402) {
 - **Bigger purchases:** prepaid balances (pay once, spend over many calls) are easier on the payer than paying per call. Track credit in your own database and use the [watcher](/docs/webhooks) to top it up.
 - **Receipts:** keep \`x-payment-receipt\`; anyone can [verify it offline](/docs/receipts).
 
+## Prepaid meters
+
+One on-chain transfer per request is fine for a few expensive calls. For many small ones (agents making thousands of calls), let the payer **top up once and spend per call**. The money goes straight to your wallet. PaidOnChain only keeps the meter: an integer balance in your account object, debited with one write per call, no RPC and no confirmation wait.
+
+1. Tell PaidOnChain where payers top up (shown in every 402 answer):
+
+\`\`\`bash
+curl -X POST https://paidonchain.dev/v1/meter-settings -H "authorization: Bearer $POC_KEY" -H "content-type: application/json" \
+  -d '{"pay_to":{"base":"0xYourAddress","tron":"TYourAddress"},"tokens":["USDC","USDT"],"min_topup":"5"}'
+\`\`\`
+
+2. The payer sends USDC (or USDT, DAI: unit USD; EURC: unit EUR) to your address. Credit it:
+
+\`\`\`bash
+curl -X POST https://paidonchain.dev/v1/meters/agent-42/topups -H "authorization: Bearer $POC_KEY" -H "content-type: application/json" \
+  -d '{"chain":"base","tx":"0x…"}'
+# 201 { "credited": "20", "meter": { "balance": "20", … }, "receipt": { … } }
+\`\`\`
+
+The top-up costs one verification and **claims** the transaction, so it can't top up twice or also pay an order. Sending it again answers from the meter, unbilled. If the transfer is reverted later (see [finality](/docs/webhooks#finality)), the credit is taken back (\`meter.topup_reverted\`); the balance can go negative and then blocks debits.
+
+3. Debit on every call. \`idempotency_key\` is required: a retry with the same key returns the first answer and its receipt, never a second debit.
+
+\`\`\`bash
+curl -X POST https://paidonchain.dev/v1/meters/agent-42/debit -H "authorization: Bearer $POC_KEY" -H "content-type: application/json" \
+  -d '{"amount":"0.01","idempotency_key":"req_8f1c","request_digest":"<sha256 of the request>"}'
+# 200 { "debit": { "amount": "-0.01", "balance_after": "19.99" }, "receipt": { "payload": { "type": "meter_debit", … } } }
+# 402 { "code": "INSUFFICIENT_BALANCE", "balance": "0.004", "top_up": { "needed": "0.006", "options": [{ "chain": "base", "token": "USDC", "to": "0x…" }] } }
+\`\`\`
+
+Each debit returns a signed debit receipt (\`type: "meter_debit"\`, with \`request_digest\`), chained into your [journal](/docs/receipts#journal-and-statements) with the top-ups, so a month of usage can be checked offline.
+
+### Spend tokens
+
+To let an agent present its own credential instead of you mapping it to a payer, create a **spend token** for the payer, with limits:
+
+\`\`\`bash
+curl -X POST https://paidonchain.dev/v1/meters/agent-42/tokens -H "authorization: Bearer $POC_KEY" -H "content-type: application/json" \
+  -d '{"max_per_call":"0.05","max_per_day":"2","expires_in":86400,"label":"run 2027-01-12"}'
+# 201 { "token": "pst_…", "spend_token": { "id": "spt_…", … } }   shown once
+\`\`\`
+
+The agent sends it to your API (for example in an \`x-spend-token\` header); your server debits with it: \`POST /v1/meters/debit\` with \`spend_token\` in the body (or the same header), using your API key. The token names the payer and enforces its limits (\`OVER_TOKEN_LIMIT\`), expiry (\`TOKEN_EXPIRED\`) and revocation (\`TOKEN_REVOKED\`, via \`POST /v1/meters/{payer}/tokens/{id}/revoke\`). A spend token can't do anything else: it never sees your API key and can't top up, read or move funds.
+
+Plans: Free 5 metered payers and 10,000 debits a month, Pro 10,000 payers and 1,000,000 debits, Business no debit cap. A prepaid balance is your obligation to your customer, like API credits: your terms decide refunds of unused balance.
+
 ## PaidOnChain and x402
 
 [x402](https://www.x402.org/) is an open protocol for payments over HTTP 402, now governed by the x402 Foundation at the Linux Foundation. In x402 V2 the server answers \`402\` with a \`PAYMENT-REQUIRED\` header (base64 JSON listing accepted payment options, networks in CAIP-2 form such as \`eip155:8453\`), the client retries with a \`PAYMENT-SIGNATURE\` header carrying a **signed payment authorization** (for EVM's \`exact\` scheme, an EIP-3009 transfer authorization), a facilitator verifies and settles it on-chain, and the server returns \`PAYMENT-RESPONSE\` with the settlement details. V2 replaced the earlier \`X-PAYMENT\` headers.
@@ -245,9 +291,9 @@ PaidOnChain plans are **flat monthly prices with included caps**, never a percen
 
 | Plan | Price | Included |
 |---|---|---|
-| Free | $0 | 100 verifications a month, 3 webhook endpoints, 25 active watches, 25 open checkouts |
-| Pro | $29 / month | 50,000 verifications a month, 10 webhook endpoints, 1,000 active watches, 1,000 open checkouts, longer event history |
-| Business | from $149 / month | custom quote for high volume or custom terms; no monthly verification cap |
+| Free | $0 | 100 verifications a month, 3 webhook endpoints, 25 active watches, 25 open checkouts, 5 metered payers and 10,000 meter debits a month |
+| Pro | $29 / month | 50,000 verifications a month, 10 webhook endpoints, 1,000 active watches, 1,000 open checkouts, 10,000 metered payers and 1,000,000 meter debits a month, longer event history |
+| Business | from $149 / month | custom quote for high volume or custom terms; no monthly verification or meter debit cap |
 
 Buy Pro from the [console](/console#billing) or with \`POST /v1/billing/upgrade\`; \`GET /v1/billing\` tells you whether buying is open (\`open\`). A deployment that has not enabled billing answers \`BILLING_NOT_OPEN\` and keeps every account on Free. Prepaid credits (\`POST /v1/credits\`) keep working on every plan.
 

@@ -12,6 +12,7 @@ import { limitsFor, PLANS, GRACE_DAYS, PERIOD_DAYS } from "../cloud/plans.js";
 import { billingConfig, planCheckoutSpec, PLATFORM_AID } from "../cloud/billing.js";
 import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
 import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt, buildLegacyReceipt, receiptPayload, REQUEST_DIGEST } from "./core.js";
+import { UNITS as METER_UNITS, PAYER_ID } from "../cloud/meters.js";
 export { rpcFor, normTx } from "./core.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
@@ -452,6 +453,99 @@ export default {
         return err("METHOD_NOT_ALLOWED", "Use GET /v1/claims or POST /v1/claims/release", 405, rid);
       }
 
+      // ---- prepaid meters for agents (cloud/meters.js, AGPL-3.0-only) ----
+      const mm = path.match(/^\/v1\/meters(?:\/([^/]+))?(?:\/(topups|debit|tokens))?(?:\/(spt_[0-9a-f]{20}))?(?:\/(revoke))?$/);
+      if (mm || path === "/v1/meter-settings") {
+        const ledger = ledgerFor(env, aidOf(acct));
+        if (!ledger) return err("METERS_UNAVAILABLE", "Meters are not enabled on this deployment.", 501, rid);
+        let limits;
+        try { limits = limitsFor(await usageOf(env, acct)); } catch { return err("METERS_UNAVAILABLE", "Account data unavailable. Retry.", 503, rid); }
+        try {
+          if (path === "/v1/meter-settings") {
+            if (req.method === "GET") return json({ ok: true, ...(await ledger.meters("settings/get")), request_id: rid }, 200, rid);
+            if (req.method !== "POST") return err("METHOD_NOT_ALLOWED", "Use GET or POST", 405, rid);
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            const v = meterSettings(b);
+            if (v.error) return err(v.error[0], v.error[1], 400, rid);
+            return json({ ok: true, ...(await ledger.meters("settings/set", { settings: v.settings })), request_id: rid }, 200, rid);
+          }
+          const [, seg, action, tokenId, revoke] = mm;
+          let payer = null;
+          if (seg != null) { try { payer = decodeURIComponent(seg); } catch { payer = ""; } }
+          const tokenDebit = payer === "debit" && !action;   // POST /v1/meters/debit: the spend token names the payer
+          if (payer != null && !tokenDebit && (!PAYER_ID.test(payer) || payer === "debit")) return err("BAD_PAYER", "payer_id must be 1-128 characters [A-Za-z0-9._:@-] (and not \"debit\")", 400, rid);
+          if (payer == null && req.method === "GET") return json({ ok: true, ...(await ledger.meters(`list?limit=${encodeURIComponent(url.searchParams.get("limit") || 100)}`)), request_id: rid }, 200, rid);
+          if (payer != null && !tokenDebit && !action && req.method === "GET") {
+            const r = await ledger.meters(`get?payer=${encodeURIComponent(payer)}&limit=${encodeURIComponent(url.searchParams.get("limit") || 50)}`);
+            return r.error ? err(r.error[0], r.error[1], 404, rid) : json({ ok: true, ...r, request_id: rid }, 200, rid);
+          }
+          if ((action === "debit" || tokenDebit) && req.method === "POST") {
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            const token = b.spend_token ?? req.headers.get("x-spend-token");
+            if (tokenDebit && !token) return err("SPEND_TOKEN_REQUIRED", "POST /v1/meters/debit needs a spend_token (or use /v1/meters/{payer_id}/debit)", 400, rid);
+            if (token != null && !/^pst_[0-9a-f]{40}$/.test(String(token))) return err("BAD_SPEND_TOKEN", "Malformed spend token", 401, rid);
+            if (b.request_digest != null && !(typeof b.request_digest === "string" && REQUEST_DIGEST.test(b.request_digest))) return err("BAD_REQUEST_DIGEST", "request_digest must be 64 lowercase hex characters", 400, rid);
+            if (b.unit != null && !Object.values(METER_UNITS).includes(b.unit)) return err("BAD_UNIT", "unit must be USD or EUR", 400, rid);
+            const r = await ledger.meters("debit", { payer: tokenDebit ? null : payer, tokenHash: token ? await sha256(String(token)) : null, unit: b.unit ?? "USD", amount: b.amount,
+              idempotency_key: b.idempotency_key, request_digest: b.request_digest ?? null, debitsPerMonth: limits.debitsPerMonth, issuer: url.origin, account: await ensureHandle(env, acct) });
+            const { status, ...body } = r;
+            return json({ ...body, request_id: rid }, r.ok ? 200 : status, rid);
+          }
+          if (action === "topups" && req.method === "POST") {
+            const { body: b, error } = await readJson(req);
+            if (error) return err(error[0], error[1], error[2], rid);
+            const chain = b.chain ?? "base", token = b.token ?? "USDC";
+            if (!CHAINS[chain]) return err("BAD_CHAIN", `Unsupported chain "${chain}" (not billed)`, 400, rid);
+            if (!METER_UNITS[token]) return err("BAD_TOKEN", "Meters are topped up with USDC, USDT, DAI or EURC (not billed)", 400, rid);
+            if (typeof b.tx !== "string" || !b.tx.trim() || b.tx.length > 128) return err("BAD_TX", "tx is required (not billed)", 400, rid);
+            if (b.finality != null && !["latest", "safe", "finalized"].includes(b.finality)) return err("BAD_FINALITY", "finality must be latest, safe or finalized (not billed)", 400, rid);
+            const to = b.to ?? (await ledger.meters("settings/get")).settings.pay_to?.[chain];
+            if (!to) return err("BAD_TO", `to is required (or set pay_to.${chain} with POST /v1/meter-settings) (not billed)`, 400, rid);
+            const txKey = normTx(chain, b.tx), ex = await ledger.get(chain, txKey);
+            const handle = await ensureHandle(env, acct);
+            if (ex && ex.order_id !== "meter:" + payer) return json({ ok: false, code: "ALREADY_CLAIMED", error: `This transaction was already claimed by order_id "${ex.order_id}" (not billed).`, order_id: ex.order_id, billed: "none", request_id: rid }, 409, rid);
+            if (ex) {   // the same top-up again: answered from the meter, not billed
+              const r = await ledger.meters("topup", { payer, chain, tx: txKey, to, minAmount: "0.000001", token, r: ex.result, issuer: url.origin, account: handle, maxPayers: limits.meterPayers });
+              return json({ ok: true, ...r, billed: "none", request_id: rid }, 200, rid);
+            }
+            const minAmount = b.min_amount ?? "0.000001";
+            if (!/^\d{1,30}(\.\d{1,36})?$/.test(String(minAmount))) return err("BAD_AMOUNT", "min_amount must be a decimal string (not billed)", 400, rid);
+            let spent;
+            try { spent = await bill(env, acct); } catch { return err("BILLING_UNAVAILABLE", "Billing is temporarily unavailable; not billed. Retry.", 503, rid); }
+            if (!spent) return err("QUOTA_EXCEEDED", `Free allowance used up. Buy credits: send >= ${MIN_PURCHASE_USDC} USDC to ${TREASURY} and POST /v1/credits.`, 402, rid);
+            let r;
+            try { r = await verifyPayment({ chain, tx: b.tx, to, minAmount, token, finality: b.finality ?? undefined, rpc: rpcFor(env, chain), details: true }); }
+            catch (e) {
+              await unbill(env, acct, spent);
+              if (e instanceof PaidOnChainError && e.code.startsWith("RPC")) return err(e.code, "Upstream RPC failed; not billed. Retry.", 502, rid);
+              if (e instanceof PaidOnChainError) return err(e.code, e.message + " (not billed)", 400, rid);
+              return err("INTERNAL", "Unexpected error; not billed.", 500, rid);
+            }
+            if (!r.ok) return json({ ...r, credited: null, billed: spent, usage: await usageOf(env, acct), request_id: rid }, 200, rid);
+            const t = await ledger.meters("topup", { payer, chain, tx: txKey, to, minAmount, token, r, issuer: url.origin, account: handle, maxPayers: limits.meterPayers });
+            if (t.error) { await unbill(env, acct, spent); return err(t.error[0], t.error[1] + " (not billed)", t.error[0] === "ALREADY_CLAIMED" ? 409 : t.error[0] === "LIMIT_REACHED" ? 403 : 400, rid); }
+            return json({ ok: true, ...t, result: r, billed: spent, usage: await usageOf(env, acct), request_id: rid }, 201, rid);
+          }
+          if (action === "tokens") {
+            if (!tokenId && req.method === "GET") return json({ ok: true, ...(await ledger.meters(`tokens/list?payer=${encodeURIComponent(payer)}`)), request_id: rid }, 200, rid);
+            if (!tokenId && req.method === "POST") {
+              const { body: b, error } = await readJson(req);
+              if (error) return err(error[0], error[1], error[2], rid);
+              const r = await ledger.meters("tokens/create", { payer, unit: b.unit ?? "USD", max_per_call: b.max_per_call ?? null, max_per_day: b.max_per_day ?? null, expires_in: b.expires_in ?? null, label: b.label ?? null, maxPayers: limits.meterPayers });
+              if (r.error) return err(r.error[0], r.error[1], r.error[0] === "LIMIT_REACHED" ? 403 : 400, rid);
+              return json({ ok: true, ...r, note: "Give this token to the payer; it can't be shown again.", request_id: rid }, 201, rid);
+            }
+            if (tokenId && ((revoke && req.method === "POST") || (!revoke && req.method === "DELETE"))) {
+              const r = await ledger.meters("tokens/revoke", { payer, id: tokenId });
+              return r.error ? err(r.error[0], r.error[1], 404, rid) : json({ ok: true, ...r, request_id: rid }, 200, rid);
+            }
+          }
+        } catch { return err("METERS_UNAVAILABLE", "Meters are temporarily unavailable; not billed. Retry.", 503, rid); }
+        return err("METHOD_NOT_ALLOWED", "Unsupported method for this route. See /docs/agents-pay-per-request#prepaid-meters", 405, rid);
+      }
+
       // ---- receipt journal and statements (cloud/journal.js, AGPL-3.0-only) ----
       const sm = path.match(/^\/v1\/statements\/([^/]+)$/);   // the period is validated in the journal (BAD_PERIOD)
       if (path === "/v1/journal" || sm) {
@@ -566,6 +660,21 @@ export default {
   },
 };
 // Validate a watch request up front, so bad input is rejected before billing and before any RPC call.
+/** Validate meter settings: where payers top up. */
+function meterSettings(b) {
+  const pay_to = b.pay_to ?? {};
+  if (typeof pay_to !== "object" || Array.isArray(pay_to) || Object.keys(pay_to).length > 30) return { error: ["BAD_PAY_TO", "pay_to must be an object of chain: address (at most 30)"] };
+  for (const [chain, to] of Object.entries(pay_to)) {
+    if (!CHAINS[chain]) return { error: ["BAD_CHAIN", `Unsupported chain "${chain}"`] };
+    try { paymentURI({ chain, to, token: CHAINS[chain].family === "bitcoin" ? undefined : "USDC" }); }
+    catch (e) { if (e.code !== "UNSUPPORTED" && e.code !== "BAD_TOKEN") return { error: ["BAD_PAY_TO", `pay_to.${chain}: ${e.message}`] }; }
+  }
+  const tokens = b.tokens ?? ["USDC"];
+  if (!Array.isArray(tokens) || !tokens.length || tokens.some(t => !METER_UNITS[t])) return { error: ["BAD_TOKEN", "tokens must list USDC, USDT, DAI or EURC"] };
+  if (b.min_topup != null && !/^\d{1,15}(\.\d{1,6})?$/.test(String(b.min_topup))) return { error: ["BAD_AMOUNT", "min_topup must be a decimal string"] };
+  return { settings: { pay_to, tokens: [...new Set(tokens)], min_topup: b.min_topup == null ? null : String(b.min_topup) } };
+}
+
 /** The account's public reference (12 hex): routes checkout pages and is written into receipts. Created on first use. */
 async function ensureHandle(env, acct) {
   if (!acct.handle && ledgerFor(env, aidOf(acct))) {

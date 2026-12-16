@@ -9,6 +9,7 @@
 import { Hooks } from "./hooks.js";
 import { Usage } from "./usage.js";
 import { Journal } from "./journal.js";
+import { Meters } from "./meters.js";
 
 const MAX_LIST = 100;
 
@@ -36,6 +37,7 @@ export class Ledger {
     this.journal = new Journal(this.ctx, this.env);       // version 2 receipts, chained per account
     this.hooks = new Hooks(this.ctx, this.env, this);   // watcher, events and webhooks for the same account
     this.usage = new Usage(this.ctx, this.hooks.billing);   // allowance and credits; limits follow the billing state
+    this.meters = new Meters(this.ctx, this.env, this);       // prepaid balances for agents (top up once, debit per call)
   }
 
   /** Delete everything this account stored (claims, watches, events, webhooks, checkouts, usage, billing). */
@@ -118,6 +120,15 @@ export class Ledger {
       case "/journal/sign": out = await this.journal.sign(body.payload, { kind: body.kind, ref: body.ref, account: body.account }); break;
       case "/journal/list": out = { entries: this.journal.list(q.get("after"), q.get("limit")), head: this.journal.head(), account: this.journal.account() }; break;
       case "/journal/statement": out = await this.journal.statement(q.get("period"), { iss: q.get("iss"), withReceipts: q.get("receipts") === "1" }); break;
+      case "/meters/topup": out = await this.meters.topup(body); break;
+      case "/meters/debit": out = await this.meters.debit(body); break;
+      case "/meters/list": out = { meters: this.meters.list(q.get("limit")), usage: this.meters.usage() }; break;
+      case "/meters/get": out = this.meters.detail(q.get("payer"), q.get("limit")); break;
+      case "/meters/tokens/create": out = await this.meters.createToken(body); break;
+      case "/meters/tokens/list": out = { tokens: this.meters.listTokens(q.get("payer")) }; break;
+      case "/meters/tokens/revoke": out = this.meters.revokeToken(body.payer, body.id); break;
+      case "/meters/settings/get": out = { settings: this.meters.settings() }; break;
+      case "/meters/settings/set": out = { settings: this.meters.setSettings(body.settings) }; break;
       case "/finality/schedule": out = await this.hooks.finality.schedule(body.spec, { original: body.original ?? null, receipt: body.receipt ?? null }); break;
       case "/finality/list": out = { rechecks: this.hooks.finality.list(q.get("limit"), q.get("status")) }; break;
       case "/finality/get": out = { recheck: this.hooks.finality.forTx(q.get("chain"), q.get("tx")) }; break;
@@ -162,6 +173,7 @@ export function ledgerFor(env, accountId) {
     hooks: (path, body) => call("/hooks/" + path, body),
     finality: (path, body) => call("/finality/" + path, body),
     journal: (path, body) => call("/journal/" + path, body),
+    meters: (path, body) => call("/meters/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
     deleteAll: () => call("/account/delete", {}),

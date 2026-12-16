@@ -24,7 +24,7 @@ test("/openapi.json is OpenAPI 3.1 and matches the Worker's /v1 routes both ways
   for (const [p, ops] of Object.entries(spec.paths)) for (const m of Object.keys(ops)) {
     if (p === "/v1/keys/rotate") continue;   // would revoke the key used below; covered in usage.test.js
     const pat = (ops[m].parameters || []).find(x => x.in === "path")?.schema.pattern || "";
-    const sample = pat.startsWith("^chk_") ? "chk_" + "0".repeat(8) : { whe: "whe_", evt: "evt_", wat: "wat_" }[pat.slice(1, 4)];
+    const sample = pat.startsWith("^chk_") ? "chk_" + "0".repeat(8) : { whe: "whe_", evt: "evt_", wat: "wat_", spt: "spt_" }[pat.slice(1, 4)];
     const res = await W.fetch(new Request("https://api.test" + p.replace("{id}", (sample || "") + "0".repeat(20)), { method: m.toUpperCase(), headers: { "content-type": "application/json", "cf-connecting-ip": "7.7.7.7", authorization: "Bearer " + key }, body: m === "post" ? "{}" : undefined }), env);
     const j = await res.json().catch(() => ({}));
     assert.ok(!["NOT_FOUND", "METHOD_NOT_ALLOWED", "UNAUTHORIZED"].includes(j.code) || (j.code === "NOT_FOUND" && !/No such API route/.test(j.error)), `${m.toUpperCase()} ${p} is routed (${j.code})`);
