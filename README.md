@@ -1,6 +1,6 @@
 # PaidOnChain
 
-[![npm](https://img.shields.io/npm/v/paidonchain)](https://www.npmjs.com/package/paidonchain)
+[![npm](https://img.shields.io/npm/v/paidonchain)](https://www.npmjs.com/package/paidonchain) [![orja12/paidonchain MCP server](https://glama.ai/mcp/servers/orja12/paidonchain/badges/score.svg)](https://glama.ai/mcp/servers/orja12/paidonchain)
 
 **Verify on-chain stablecoin payments in one call, on any major chain, without a heavy gateway.** Zero runtime dependencies, MIT, non-custodial: buyers pay your address directly, and PaidOnChain only *reads* the chain. Optional Ed25519-signed receipts give you a verifiable record per order.
 
