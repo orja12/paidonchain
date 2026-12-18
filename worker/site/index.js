@@ -48,7 +48,7 @@ const strip = h => String(h).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").repl
 const HOME_LD = {
   "@context": "https://schema.org", "@type": "SoftwareApplication", name: "PaidOnChain", url: ORIGIN_LD + "/",
   applicationCategory: "DeveloperApplication", operatingSystem: "Any (Node.js 20+, Cloudflare Workers, Deno, Bun, browsers)",
-  description: "Verify stablecoin payments (USDC, USDT, EURC, DAI and native coins) on EVM chains, Solana, Tron and Bitcoin in one call. Non-custodial, with Ed25519-signed receipts.",
+  description: "Verify crypto payments in one call — stablecoins, native coins, any token, 27 networks. Non-custodial, with Ed25519-signed receipts.",
   softwareVersion: VERSION, license: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "MIT library and self-hosting are free; the hosted API includes 100 free verifications per month." },
   sameAs: ["https://github.com/orja12/paidonchain", "https://www.npmjs.com/package/paidonchain"],
@@ -57,7 +57,7 @@ const faqLd = () => ({ "@context": "https://schema.org", "@type": "FAQPage", mai
 
 export function route(path, ctx) {
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
-  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify stablecoin payments on every major chain", desc: "Verify USDC, USDT and EURC payments on Ethereum, Base, Solana, Tron and 20+ more chains. Open-source library, hosted API, Ed25519-signed receipts. Non-custodial, flat pricing.", path, body: home(), jsonld: HOME_LD }) };
+  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify crypto payments on 27 networks", desc: "Verify crypto payments — stablecoins, native coins, any token — on 27 networks including Ethereum, Base, Solana, Tron and Bitcoin. Open-source library, hosted API, Ed25519-signed receipts. Non-custodial, flat pricing.", path, body: home(), jsonld: HOME_LD }) };
   if (path === "/playground") return { status: 200, html: layout({ title: "Playground", desc: "Verify a real stablecoin transfer on any supported chain in your browser, and check signed receipts offline with Web Crypto.", path, body: playground() }) };
   if (path === "/docs") return { status: 200, html: docPage(path, "Documentation", "PaidOnChain documentation: quickstart, API reference, signed receipts, self-hosting, security and recipes.", docsIndex()) };
   const d = DOC_MAP.get(path);
