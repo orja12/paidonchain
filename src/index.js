@@ -1,4 +1,4 @@
-// paidonchain: verify stablecoin payments on-chain across EVM chains, Solana, Tron and Bitcoin.
+// paidonchain: verify crypto payments on-chain — stablecoins, native coins, any token, 27 networks.
 // Zero dependencies. MIT.
 export { signReceipt, checkVerifyReceipt, canonicalize, receiptSigningBytes, publicJwkFrom, b64urlEncode, b64urlDecode, RECEIPT_VERSION, RECEIPT_VERSIONS, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V2, STATEMENT_DOMAIN,
   receiptHash, merkleRoot, verifyReceiptChain, signStatement, checkStatement } from "./receipts.js";
