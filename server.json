@@ -2,19 +2,19 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.orja12/paidonchain",
   "title": "PaidOnChain",
-  "description": "Verify stablecoin payments on 27 chains, check signed receipts and meter agent spend. Non-custodial.",
+  "description": "Verify crypto payments in one call — stablecoins, native coins, any token, 27 networks. Signed receipts, metered agent spend. Non-custodial.",
   "websiteUrl": "https://paidonchain.dev/docs/agents-pay-per-request",
   "repository": {
     "url": "https://github.com/orja12/paidonchain",
     "source": "github"
   },
-  "version": "0.5.1",
+  "version": "0.5.2",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "paidonchain",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "transport": {
         "type": "stdio"
       },
