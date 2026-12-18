@@ -189,3 +189,25 @@ test("MCP over stdio: the bin answers initialize and tools/list line by line", a
   assert.equal(b.id, 2); assert.equal(b.result.tools.length, 5);
   assert.equal(c.error.code, -32700);
 });
+
+test("MCP verify_payment: any token by contract address works with decimals, locally and through the hosted API", async () => {
+  const TOKEN = "0x" + "ab".repeat(20);
+  const custom = async (u, o) => {
+    const b = JSON.parse(o.body);
+    const rc = { transactionHash: b.params?.[0], status: "0x1", blockNumber: "0x64", blockHash: "0x" + "5d".repeat(32), logs: [{ address: TOKEN, logIndex: "0x0", topics: [TRANSFER_TOPIC, pad("0x" + "11".repeat(20)), pad(SHOP)], data: "0x" + (25n * 10n ** 17n).toString(16).padStart(64, "0") }] };
+    const result = b.method === "eth_blockNumber" ? "0x70" : b.method === "eth_getTransactionReceipt" ? rc : b.method === "eth_getBlockByNumber" ? { number: "0x6e" } : null;
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }));
+  };
+  const s = createMcpServer({ fetch: custom });
+  const schema = (await s.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" })).result.tools[0].inputSchema.properties;
+  assert.equal(schema.decimals.type, "integer");
+  const call = args => s.handle({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "verify_payment", arguments: { chain: "base", tx: tx(40), to: SHOP, min_amount: "2.5", token: TOKEN, ...args } } });
+  const missing = await call({});
+  assert.equal(missing.result.isError, true); assert.match(missing.result.content[0].text, /BAD_DECIMALS/);
+  const good = await call({ decimals: 18 });
+  assert.equal(good.result.isError, false); assert.equal(good.result.structuredContent.ok, true); assert.equal(good.result.structuredContent.paid, "2.5");
+  let sent = null;
+  const hosted = createMcpServer({ apiKey: "poc_" + "1".repeat(40), api: "https://api.test", fetch: async (u, o) => { sent = JSON.parse(o.body); return Response.json({ ok: true, paid: "2.5" }); } });
+  await hosted.handle({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "verify_payment", arguments: { tx: tx(41), to: SHOP, min_amount: "2.5", token: TOKEN, decimals: 18 } } });
+  assert.equal(sent.decimals, 18); assert.equal(sent.token, TOKEN);
+});

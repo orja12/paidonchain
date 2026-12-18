@@ -309,6 +309,11 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
+## v0.5.2 (2026-12-18)
+
+- Package, MCP Registry and site descriptions now say what PaidOnChain verifies: stablecoins, native coins and any token (by contract address and decimals) on 27 networks
+- MCP server: \`verify_payment\` takes \`decimals\`, so any token's contract address works (before, only listed tokens did); the server's instructions describe all supported payments
+
 ## v0.5.1 (2026-12-16, on npm)
 
 **Packaging only (no API or behaviour changes)**

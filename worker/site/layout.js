@@ -38,7 +38,7 @@ function header(path) {
 function footer() {
   const col = (t, links) => `<div><h4>${t}</h4>${links.map(([l, h]) => `<a href="${h}"${/^https?:/.test(h) ? ' rel="noopener"' : ""}>${l}</a>`).join("")}</div>`;
   return `<footer class="bottom"><div class="foot">
-<div class="brand"><a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-f")}<span>PaidOnChain</span></a><p>Verify stablecoin payments on every major chain. Non-custodial, open source, zero runtime dependencies.</p></div>
+<div class="brand"><a class="logo" href="/" aria-label="PaidOnChain home">${logo("lg-f")}<span>PaidOnChain</span></a><p>Verify crypto payments (stablecoins, native coins, any token) on 27 networks. Non-custodial, open source, zero runtime dependencies.</p></div>
 ${col("Product", [["Overview", "/"], ["Chains", "/chains"], ["Playground", "/playground"], ["Checkout builder", "/checkout/builder"], ["Pricing", "/pricing"], ["Compare", "/compare"], ["Changelog", "/changelog"]])}
 ${col("Developers", [["Docs", "/docs"], ["API reference", "/docs/api"], ["Signed receipts", "/docs/receipts"], ["Self-hosting", "/docs/self-hosting"], ["OpenAPI spec", "/openapi.json"], ["AI agents & 402", "/use-cases/agents"], ["Use cases", "/use-cases/saas"], ["npm package", NPM]])}
 ${col("Trust", [["Status", "/status"], ["Security & limits", "/docs/security"], ["FAQ", "/faq"], ["Privacy", "/legal/privacy"], ["Terms", "/legal/terms"], ["Licenses", "/legal/license"], ["Third-party notices", "/legal/third-party"]])}

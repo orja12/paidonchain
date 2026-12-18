@@ -14,10 +14,11 @@ export const DEFAULT_API = "https://paidonchain.dev";
 const str = (description, extra = {}) => ({ type: "string", description, ...extra });
 const TOOLS = [
   { name: "verify_payment", title: "Verify a payment",
-    description: "Check that a transaction paid at least min_amount of a stablecoin (or native coin) to an address, with enough confirmations. Only the token issuer's own contract counts, so look-alike tokens fail. With order_id and an API key, the answer includes a signed receipt.",
+    description: "Check that a transaction paid at least min_amount of a stablecoin, a native coin, or any token (by contract address, with decimals) to an address, with enough confirmations. For listed tokens only the issuer's own contract counts, so look-alike tokens fail. With order_id and an API key, the answer includes a signed receipt.",
     inputSchema: { type: "object", required: ["tx", "to", "min_amount"], additionalProperties: false, properties: {
       chain: str("Chain key, e.g. base, ethereum, solana, tron, bitcoin", { default: "base" }), tx: str("Transaction hash or signature"), to: str("The address that should have been paid"),
-      min_amount: str("Minimum amount as a decimal string, e.g. \"19.5\""), token: str("USDC (default), USDT, EURC, DAI, native, or a token address"),
+      min_amount: str("Minimum amount as a decimal string, e.g. \"19.5\""), token: str("USDC (default), USDT, EURC, DAI, native, or any token's contract address (EVM), mint (Solana) or TRC-20 address (Tron)"),
+      decimals: { type: "integer", minimum: 0, maximum: 36, description: "Required when token is an address that is not a listed token" },
       finality: { type: "string", enum: ["latest", "safe", "finalized"] }, order_id: str("Your order id (hosted API only): adds a signed receipt"),
       claim: { type: "boolean", description: "Hosted API only, with order_id: reserve this transaction for the order so it can't pay twice" } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
@@ -70,12 +71,12 @@ export function createMcpServer(options = {}) {
       case "verify_payment": {
         const chain = a.chain ?? "base";
         if (apiKey) {
-          const { status, j } = await hosted("POST", "/v1/verify", { chain, tx: a.tx, to: a.to, min_amount: a.min_amount, token: a.token, finality: a.finality, order_id: a.order_id, claim: a.claim });
+          const { status, j } = await hosted("POST", "/v1/verify", { chain, tx: a.tx, to: a.to, min_amount: a.min_amount, token: a.token, decimals: a.decimals, finality: a.finality, order_id: a.order_id, claim: a.claim });
           return status >= 500 ? fail(`PaidOnChain answered ${status}: ${j.error || "unavailable"}`) : ok(j);
         }
         if (a.order_id || a.claim) return fail("order_id and claim need the hosted API: set POC_API_KEY.");
         if (!CHAINS[chain]) return fail(`Unknown chain "${chain}". Supported: ${Object.keys(CHAINS).join(", ")}`);
-        try { return ok(await verifyPayment({ chain, tx: a.tx, to: a.to, minAmount: a.min_amount, token: a.token, finality: a.finality, fetch: doFetch })); }
+        try { return ok(await verifyPayment({ chain, tx: a.tx, to: a.to, minAmount: a.min_amount, token: a.token, decimals: a.decimals, finality: a.finality, fetch: doFetch })); }
         catch (e) { return fail(`${e.code || "ERROR"}: ${e.message}`); }
       }
       case "check_receipt": {
@@ -110,7 +111,7 @@ export function createMcpServer(options = {}) {
       case "initialize": {
         const asked = msg.params?.protocolVersion;
         return reply({ protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name, title: "PaidOnChain", version },
-          instructions: "Verify stablecoin payments and PaidOnChain receipts. Payments are made by wallets; these tools only check and record them. " + (apiKey ? "Hosted tools are enabled." : "Set POC_API_KEY to enable create_checkout, top_up and meter_balance.") });
+          instructions: "Verify crypto payments (stablecoins, native coins, any token by contract address) on 27 networks, and PaidOnChain receipts. Payments are made by wallets; these tools only check and record them. " + (apiKey ? "Hosted tools are enabled." : "Set POC_API_KEY to enable create_checkout, top_up and meter_balance.") });
       }
       case "notifications/initialized": case "notifications/cancelled": return null;
       case "ping": return reply({});
