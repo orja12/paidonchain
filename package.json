@@ -1,8 +1,8 @@
 {
   "name": "paidonchain",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "mcpName": "io.github.orja12/paidonchain",
-  "description": "Verify stablecoin payments (USDC, USDT, EURC, DAI) on Ethereum, Base, Arbitrum, Solana, Tron, Bitcoin and 20+ EVM chains in one call, with optional Ed25519-signed receipts. Zero dependencies. Non-custodial.",
+  "description": "Verify crypto payments in one call — stablecoins, native coins, any token by contract address, 27 networks (24 EVM + Solana, Tron, Bitcoin), with optional Ed25519-signed receipts. Zero dependencies. Non-custodial.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
