@@ -286,7 +286,6 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Now
 
-- Higher platform limits for the hosted API (paid Workers plan and observability)
 - Testing the Xero, QuickBooks and Fiken exports against real imports
 
 ## Next
