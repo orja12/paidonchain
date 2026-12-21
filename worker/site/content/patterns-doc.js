@@ -1,5 +1,5 @@
 // Docs: smart accounts, ERC-4337, Safe, CCTP, batch verification and x402.
-export const PATTERNS_DOC = { path: "/docs/smart-accounts-x402", title: "Smart accounts, CCTP, batches & x402", desc: "How PaidOnChain verifies payments from ERC-4337 smart accounts, Safe multisigs and CCTP mints; verifying up to 100 transfers in one call; and checking x402 settlements on-chain.", body: `
+export const PATTERNS_DOC = { path: "/docs/smart-accounts-x402", title: "Smart accounts, CCTP, batches & x402", desc: "Verify payments from ERC-4337 smart accounts, Safe multisigs and CCTP mints, up to 100 transfers in one call, and x402 settlements on-chain.", body: `
 # Smart accounts, CCTP, batches & x402
 
 PaidOnChain verifies **what arrived**: the issuer contract's \`Transfer\` events to your address in a transaction, summed. It does not care who submitted the transaction, which is what makes the patterns below work without special cases.

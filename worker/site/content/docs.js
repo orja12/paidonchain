@@ -8,10 +8,10 @@ import { RECONCILE_DOC } from "./reconcile-doc.js";
 import { CHECKOUT_DOC } from "./checkout-doc.js";
 import { ADOPTION_DOCS } from "./adoption-docs.js";
 export const CORE_DOCS = [
-{ path: "/docs/quickstart", title: "Quickstart", desc: "Verify a stablecoin payment on any major chain in one call, with the free MIT library or the hosted API.", body: `
+{ path: "/docs/quickstart", title: "Quickstart", desc: "Verify a crypto payment in one call: stablecoins, native coins, any token, 27 networks. Use the free MIT library or the hosted API.", body: `
 # Quickstart
 
-PaidOnChain answers one question: **did this transaction really pay this address at least this much?** It works for USDC, USDT, EURC, DAI and native coins on 24 EVM networks, Solana, Tron and Bitcoin, reads the chain and never touches funds. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
+PaidOnChain answers one question: **did this transaction really pay this address at least this much?** It works for stablecoins, native coins and any token (by contract address, with its decimals) on 24 EVM networks, Solana, Tron and Bitcoin, reads the chain and never touches funds. On Tron it checks TRC-20 tokens, not native TRX; on Bitcoin, BTC only. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
 
 ## 1. Library (free, MIT, zero dependencies)
 

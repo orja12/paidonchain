@@ -32,6 +32,18 @@ test("every page renders with one h1, title, description, canonical and OG tags"
     assert.ok(!t.includes("```"), p + " unrendered markdown fence");
   }
 });
+test("SEO: titles and descriptions are unique, descriptions fit in 160 characters, product wording is not stablecoin-only", async () => {
+  const text = h => h.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
+  const titles = new Map(), descs = new Map();
+  for (const [p, { t }] of pages) {
+    const title = text(t.match(/<title>([^<]*)<\/title>/)[1]), desc = text(t.match(/<meta name="description" content="([^"]*)">/)[1]);
+    assert.ok(!titles.has(title), `${p} and ${titles.get(title)} share a title`); titles.set(title, p);
+    assert.ok(!descs.has(desc), `${p} and ${descs.get(desc)} share a description`); descs.set(desc, p);
+    assert.ok(desc.length <= 160, `${p}: description is ${desc.length} characters`);
+    if (p !== "/changelog") assert.ok(!/verif(y|ies) (a |real )?stablecoin payments?/i.test(t), p + " describes the product as stablecoin-only");
+  }
+  for (const p of ["/llms.txt", "/openapi.json"]) assert.ok(!/verify stablecoin payments/i.test((await get(p, "*/*")).t), p);
+});
 test("all internal links and anchors resolve", async () => {
   const ids = new Map([...pages].map(([p, { t }]) => [p, new Set([...t.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]))]));
   const extra = new Map();

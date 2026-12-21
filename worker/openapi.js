@@ -16,7 +16,7 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
     info: {
       title: "PaidOnChain API",
       version: API_VERSION,
-      summary: "Verify stablecoin payments on EVM chains, Solana, Tron and Bitcoin, with optional Ed25519-signed receipts and double-claim protection.",
+      summary: "Verify crypto payments: stablecoins, native coins, any token, 27 networks (24 EVM networks, Solana, Tron and Bitcoin), with optional Ed25519-signed receipts and double-claim protection.",
       description: `Non-custodial: buyers pay your address directly; the API only reads public chain data. ${FREE_PER_MONTH} free verifications per key per month, then ${1 / CHECKS_PER_USDC} USDC per verification from prepaid credits. Invalid requests and RPC failures are never billed. Docs: ${origin}/docs/api`,
       license: { name: "MIT (library and core API); AGPL-3.0-only (managed features in cloud/)", url: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md" },
     },
@@ -273,10 +273,11 @@ export function llmsTxt({ origin, docs, FREE_PER_MONTH }) {
   const chains = Object.values(REGISTRY).filter(c => !c.testnet).map(c => c.name);
   return `# PaidOnChain
 
-> Verify stablecoin payments (USDC, USDT, EURC, DAI and native coins) on ${chains.length} networks, including Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain, Solana, Tron and Bitcoin, in one call. Non-custodial: buyers pay the merchant's address directly; PaidOnChain only reads public chain data. Zero-dependency MIT library on npm (\`paidonchain\`), plus a hosted API with ${FREE_PER_MONTH} free verifications per month, Ed25519-signed receipts and double-claim protection.
+> Verify crypto payments (stablecoins, native coins, any token) on ${chains.length} networks, including Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain, Solana, Tron and Bitcoin, in one call. Non-custodial: buyers pay the merchant's address directly; PaidOnChain only reads public chain data. Zero-dependency MIT library on npm (\`paidonchain\`), plus a hosted API with ${FREE_PER_MONTH} free verifications per month, Ed25519-signed receipts and double-claim protection.
 
 Key facts:
 - Only transfers from the issuer's own contract or mint count; look-alike tokens are ignored. Bridged tokens are rejected unless \`allow_bridged\` is set.
+- Any token means by contract address (EVM), mint (Solana) or TRC-20 address (Tron), with its decimals. Native TRX is not supported; Bitcoin is native BTC only; prepaid meters accept USD and EUR stablecoins only.
 - Results: \`ok: true\` with \`paid\`, or \`ok: false\` with \`code\` (NOT_FOUND, PENDING, NOT_FINAL, FAILED_TX, NO_TRANSFER, UNDERPAID). RPC problems are errors, never a payment verdict.
 - \`claim: true\` with \`order_id\` makes a transaction usable by one order only (HTTP 409 ALREADY_CLAIMED otherwise).
 - Pay-per-request APIs and AI agents: an HTTP 402 pattern with instant API keys (POST /v1/keys, no sign-up) and offline-verifiable receipts: ${origin}/docs/agents-pay-per-request

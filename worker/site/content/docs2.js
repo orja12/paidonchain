@@ -277,7 +277,7 @@ The hosted API stores API-key hashes, monthly counters, a daily hashed-IP counte
 Email [support@paidonchain.dev](mailto:support@paidonchain.dev?subject=Security%20report) or open a private [GitHub security advisory](${GH}/security/advisories/new). Please don't put exploit details in public issues.
 ` },
 
-{ path: "/docs/idempotent-order-fulfillment", title: "Idempotent order fulfillment", desc: "The exact pattern to mark an order paid exactly once: verify, then claim the tx with a unique constraint in the same database transaction, and store the receipt.", body: `
+{ path: "/docs/idempotent-order-fulfillment", title: "Idempotent order fulfillment", desc: "Mark an order paid exactly once: verify, then claim the transaction with a unique constraint in the same database transaction, and store the receipt.", body: `
 # Idempotent order fulfillment
 
 This is the one pattern every integration needs. Verification tells you a transfer happened. Idempotency makes sure **one transfer pays for at most one order, exactly once**, even with retries, double clicks and concurrent requests.

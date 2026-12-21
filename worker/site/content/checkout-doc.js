@@ -1,5 +1,5 @@
 // Docs: hosted checkout, embeddable button and renewals.
-export const CHECKOUT_DOC = { path: "/docs/checkout", title: "Hosted checkout", desc: "Non-custodial hosted payment pages: create a checkout, share the link or embed a button, get signed webhooks and a printable receipt; renewal links for subscriptions.", body: `
+export const CHECKOUT_DOC = { path: "/docs/checkout", title: "Hosted checkout", desc: "Non-custodial hosted payment pages: share a link or embed a button, get signed webhooks and a printable receipt, and send renewal links.", body: `
 # Hosted checkout
 
 A hosted, **non-custodial** payment page for one order, invoice or subscription period. Buyers pay **your own addresses** directly; PaidOnChain verifies the payment on chain, claims the transaction for this checkout only, sends [signed webhooks](/docs/webhooks) and shows a printable receipt. Status: beta, included with every hosted key. Try it without code in the [checkout builder](/checkout/builder).

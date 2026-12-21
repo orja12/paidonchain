@@ -1,5 +1,5 @@
 // Docs: reconciliation, month close and accounting exports.
-export const RECONCILE_DOC = { path: "/docs/reconciliation", title: "Reconciliation & exports", desc: "Close the month: matched, overpaid, underpaid, unmatched and reverted payments with totals per token, CSV exports for Xero, QuickBooks Online and Fiken, and valuation that never invents a rate.", body: `
+export const RECONCILE_DOC = { path: "/docs/reconciliation", title: "Reconciliation & exports", desc: "Close the month: matched, overpaid, underpaid, unmatched and reverted payments per token, with CSV exports for Xero, QuickBooks Online and Fiken.", body: `
 # Reconciliation & exports
 
 PaidOnChain keeps a per-account record of every payment it verified or found. \`GET /v1/reconciliation\` turns a month of it into a reconciliation ledger, and \`GET /v1/exports\` writes it as CSV for your books.

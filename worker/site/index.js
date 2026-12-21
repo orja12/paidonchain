@@ -2,6 +2,7 @@
 import { VERSION } from "../lib-sources.js";
 import { md } from "./md.js";
 import { layout, docsShell, FLAT_NAV } from "./layout.js";
+import { TRC20_DOC } from "./content/trc20-doc.js";
 import { GUIDES } from "./content/guides.js";
 import { CORE_DOCS } from "./content/docs.js";
 import { MORE_DOCS } from "./content/docs2.js";
@@ -19,6 +20,7 @@ import { ASSETS } from "./assets.js";
 export const DOC_PAGES = [
   ...CORE_DOCS,
   ...MORE_DOCS.map(d => d.path === "/docs/chains" ? { ...d, desc: "Every supported chain and token: issuer-verified contract addresses, decimals, default confirmations and RPCs.", body: chainsDoc() } : d),
+  TRC20_DOC,
   ...GUIDES.map(g => ({ path: "/docs/" + g.slug, title: g.title, desc: g.desc, body: g.body })),
 ];
 const DOC_MAP = new Map(DOC_PAGES.map(d => [d.path, d]));
@@ -57,17 +59,17 @@ const faqLd = () => ({ "@context": "https://schema.org", "@type": "FAQPage", mai
 
 export function route(path, ctx) {
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
-  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify crypto payments on 27 networks", desc: "Verify crypto payments — stablecoins, native coins, any token — on 27 networks including Ethereum, Base, Solana, Tron and Bitcoin. Open-source library, hosted API, Ed25519-signed receipts. Non-custodial, flat pricing.", path, body: home(), jsonld: HOME_LD }) };
-  if (path === "/playground") return { status: 200, html: layout({ title: "Playground", desc: "Verify a real stablecoin transfer on any supported chain in your browser, and check signed receipts offline with Web Crypto.", path, body: playground() }) };
+  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify crypto payments on 27 networks", desc: "Verify crypto payments: stablecoins, native coins, any token, 27 networks. Open-source library and hosted API with signed receipts. Non-custodial.", path, body: home(), jsonld: HOME_LD }) };
+  if (path === "/playground") return { status: 200, html: layout({ title: "Playground", desc: "Verify a real crypto payment on any supported chain in your browser, and check signed receipts offline with Web Crypto.", path, body: playground() }) };
   if (path === "/docs") return { status: 200, html: docPage(path, "Documentation", "PaidOnChain documentation: quickstart, API reference, signed receipts, self-hosting, security and recipes.", docsIndex()) };
   const d = DOC_MAP.get(path);
   if (d) return { status: 200, html: docPage(path, d.title, d.desc, d.body) };
-  if (path === "/pricing") return { status: 200, html: layout({ title: "Pricing", desc: "Free MIT self-hosting; hosted API with 100 free verifications per month; Pro at $29/month and Business from $149/month, paid in stablecoins. Never a percentage of your sales.", path, body: pricing(ctx) }) };
+  if (path === "/pricing") return { status: 200, html: layout({ title: "Pricing", desc: "Free MIT self-hosting. Hosted API: 100 free verifications a month, Pro $29/month, Business from $149/month. Never a percentage of your sales.", path, body: pricing(ctx) }) };
   if (path === "/faq") return { status: 200, html: layout({ title: "FAQ", desc: "Common questions about PaidOnChain: custody, tokens, double claims, receipts, confirmations.", path, body: faqPage(), jsonld: faqLd() }) };
   if (path === "/console") return { status: 200, html: layout({ title: "Console", desc: "Manage PaidOnChain usage, keys, checkouts, claims, webhooks, events and watches in your browser.", path, body: consolePage(), noindex: true }) };
-  if (path === "/checkout/builder") return { status: 200, html: layout({ title: "Checkout builder", desc: "Create a hosted, non-custodial stablecoin checkout: payment link, QR code and embeddable button, with signed webhooks and receipts.", path, body: builderPage() }) };
+  if (path === "/checkout/builder") return { status: 200, html: layout({ title: "Checkout builder", desc: "Create a hosted, non-custodial crypto checkout: payment link, QR code and embeddable button, with signed webhooks and receipts.", path, body: builderPage() }) };
   if (path === "/status") return { status: 200, html: layout({ title: "Status", desc: "Live status of the PaidOnChain API, receipt signing, claims ledger and every public RPC, checked from your browser.", path, body: statusPage() + `<script type="module" src="${ASSETS.status}"></script>` }) };
-  if (path === "/chains") return { status: 200, html: layout({ title: "Chain & token directory", desc: "Every network and stablecoin PaidOnChain verifies: EVM chains, Solana, Tron and Bitcoin, with contract addresses and live RPC health.", path, body: chainsDirectory() + `<script type="module" src="${ASSETS.chains}"></script>` }) };
+  if (path === "/chains") return { status: 200, html: layout({ title: "Chain & token directory", desc: "The 27 networks PaidOnChain verifies (24 EVM networks, Solana, Tron and Bitcoin), with listed token contracts and live RPC health.", path, body: chainsDirectory() + `<script type="module" src="${ASSETS.chains}"></script>` }) };
   if (path.startsWith("/chains/")) { const p = chainLanding(path.slice(8)); if (p) return { status: 200, html: prose(path, p) }; }
   if (path === "/compare") return { status: 200, html: prose(path, compareIndex()) };
   if (path.startsWith("/compare/")) { const p = comparePage(path.slice(9)); if (p) return { status: 200, html: prose(path, p) }; }

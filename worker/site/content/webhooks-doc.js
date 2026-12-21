@@ -1,5 +1,5 @@
 // Docs: webhooks and the confirmation watcher.
-export const WEBHOOKS_DOC = { path: "/docs/webhooks", title: "Webhooks & watches", desc: "Get Ed25519-signed webhooks when a payment is detected, confirmed or finalized: the confirmation watcher, event types, signature verification, retries and limits.", body: `
+export const WEBHOOKS_DOC = { path: "/docs/webhooks", title: "Webhooks & watches", desc: "Ed25519-signed webhooks when a payment is detected, confirmed or finalized: the confirmation watcher, event types, signature checks, retries and limits.", body: `
 # Webhooks & watches
 
 Instead of polling \`/v1/verify\` yourself, hand PaidOnChain a transaction to **watch**. It checks the chain with backing-off intervals and sends you **signed webhooks** as the payment is detected, confirmed and (optionally) finalized. Status: beta, included with every hosted key.
