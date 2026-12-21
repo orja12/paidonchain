@@ -898,7 +898,7 @@ const SECURITY_HEADERS = {
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
   "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
-const payPage = () => layout({ title: "Checkout", desc: "Pay with stablecoins directly to the merchant.", path: "/pay", body: payBody(), noindex: true, bare: true });
+const payPage = () => layout({ title: "Checkout", desc: "Pay with crypto directly to the merchant.", path: "/pay", body: payBody(), noindex: true, bare: true });
 const receiptPage = c => layout({ title: "Receipt", desc: "Payment receipt", path: "/pay", body: receiptBody(c), noindex: true, bare: true });
 
 function html(s, status = 200, head = false, cache = null) {

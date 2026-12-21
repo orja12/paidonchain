@@ -155,7 +155,7 @@ export function docsIndex() {
   return `
 # Documentation
 
-PaidOnChain verifies that an on-chain transaction paid your address at least a given amount of an issuer-native stablecoin (or native coin) on EVM chains, Solana, Tron or Bitcoin. Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
+PaidOnChain verifies that an on-chain transaction paid your address at least a given amount: stablecoins, native coins or any token (by contract address), on 27 networks (24 EVM networks plus Solana, Tron and Bitcoin). Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
 
 ## Start here
 
@@ -181,6 +181,7 @@ PaidOnChain verifies that an on-chain transaction paid your address at least a g
 |---|---|
 | [Checkout link + polling](/docs/checkout-link-and-polling) | any backend + plain JS frontend |
 | [Node / TypeScript backend](/docs/node-typescript-backend) | Node, TypeScript |
+| [Verify a USDT TRC-20 payment](/docs/verify-usdt-trc20-payment) | Node, SQLite |
 | [Verify USDC payments in Python](/docs/verify-usdc-payment-python) | Python, FastAPI, standard library |
 | [Accept USDC in Next.js on Base](/docs/accept-usdc-nextjs-base) | Next.js |
 | [USDC paywall for digital downloads](/docs/cloudflare-workers-usdc-paywall) | Cloudflare Workers + KV |
@@ -219,11 +220,11 @@ ${c.billingOpen ? '<a class="btn primary" href="/console#billing">Upgrade in the
 <h2 id="fit-h">Who PaidOnChain is for</h2>
 <div class="tiers">
 <div class="tier"><h3>A good fit</h3><ul>
-<li>Crypto-native SaaS and API businesses charging in stablecoins</li>
+<li>Crypto-native SaaS and API businesses charging in crypto</li>
 <li>Bots and communities (Telegram, Discord) selling access</li>
 <li>Digital goods, licences and downloads</li>
-<li>Pay-per-request APIs and AI agents paying with stablecoins</li>
-<li>Teams that want to <strong>keep</strong> the stablecoins they receive, in their own wallets</li></ul></div>
+<li>Pay-per-request APIs and AI agents paying on-chain</li>
+<li>Teams that want to <strong>keep</strong> the crypto they receive, in their own wallets</li></ul></div>
 <div class="tier"><h3>Not the right tool</h3><ul>
 <li>Merchants who need payouts in fiat to a bank account</li>
 <li>Businesses that need a licensed provider to convert crypto (for example under MiCA in the EU)</li>
@@ -241,7 +242,7 @@ ${c.billingOpen ? '<a class="btn primary" href="/console#billing">Upgrade in the
 <div class="row2"><label><span>Gateway fee (%)</span><input id="c-pct" type="number" min="0" step="0.1" value="1" inputmode="decimal"></label>
 <label><span>Gateway monthly minimum (USD)</span><input id="c-min" type="number" min="0" step="1" value="0" inputmode="decimal"></label></div>
 <div><span class="calc-note">Headline rates:</span><div class="presets">
-<button type="button" data-preset="0.5,0" aria-pressed="false">0.5%</button><button type="button" data-preset="1,0" aria-pressed="true">1%</button><button type="button" data-preset="1,99" aria-pressed="false">1% + $99 minimum</button><button type="button" data-preset="2,0" aria-pressed="false">2%</button></div></div>
+<button type="button" data-preset="1,0" aria-pressed="true">1%</button><button type="button" data-preset="1,99" aria-pressed="false">1% + $99 minimum</button><button type="button" data-preset="1.5,0" aria-pressed="false">1.5%</button><button type="button" data-preset="2,0" aria-pressed="false">2%</button></div></div>
 <label><span>Verifications per payment <small>(retries while pending)</small></span><input id="c-checks" type="number" min="1" step="1" value="2" inputmode="numeric"></label>
 </div></div>
 <div class="calc-out" aria-live="polite">

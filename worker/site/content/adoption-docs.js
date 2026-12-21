@@ -1,9 +1,9 @@
 // Recipes: pay-per-request agents (HTTP 402), bot paid access, e-commerce. Generated from Markdown; edit with care.
 export const ADOPTION_DOCS = [
-{ path: "/docs/agents-pay-per-request", title: "Pay-per-request & AI agents (HTTP 402)", desc: "Charge per API call in stablecoins with an HTTP 402 flow: instant keys, one transaction per request with claim: true, and Ed25519 receipts agents can verify offline.", body: `
+{ path: "/docs/agents-pay-per-request", title: "Pay-per-request & AI agents (HTTP 402)", desc: "Charge per API call with an HTTP 402 flow: instant keys, one transaction per request, prepaid meters, and signed receipts agents can verify offline.", body: `
 # Pay-per-request APIs and AI agents (HTTP 402)
 
-Charge per API call in stablecoins, with no accounts, cards or KYC on either side. The pattern is plain HTTP:
+Charge per API call in crypto, with no accounts, cards or KYC on either side. The pattern is plain HTTP:
 
 1. The client calls your endpoint without paying and gets **HTTP 402 Payment Required** with a price and where to pay.
 2. It pays your address (USDC on Base, say) and retries with \`x-payment: <chain>:<tx>\`.
@@ -152,7 +152,7 @@ The flow on this page works differently: the client **broadcasts the transfer it
 | What the client sends | Signed authorization (\`PAYMENT-SIGNATURE\`) | Hash of a transfer it already made (\`x-payment\`) |
 | Who puts it on-chain | Facilitator (settle step) | The payer's own wallet or exchange |
 | Payer needs gas | No, on schemes such as EIP-3009 | Yes, as for any transfer |
-| Tokens and chains | Those the scheme and facilitator support | Any supported chain: 24 EVM networks, Solana, Tron, Bitcoin; USDC, USDT, EURC, DAI, native coins |
+| Tokens and chains | Those the scheme and facilitator support | Any supported chain: 24 EVM networks, Solana, Tron, Bitcoin; stablecoins, native coins, any token by contract address (not native TRX) |
 | Latency | Settlement within the request | Waits for the confirmations you choose (\`PENDING\` until then) |
 | Proof you keep | \`PAYMENT-RESPONSE\` settlement details | Ed25519-signed receipt, verifiable offline; \`claim: true\` makes each tx pay once |
 
@@ -294,7 +294,7 @@ Until a dedicated plugin is available ([roadmap](/roadmap)), WooCommerce stores 
 - No refunds or chargebacks: refund by sending funds back from your wallet, and release the claim with \`POST /v1/claims/release\` if the order is reused.
 - PaidOnChain does not collect buyer data or KYC; your store keeps its own customer records.
 ` },
-{ path: "/docs/plans-billing", title: "Plans & billing", desc: "Free, Pro ($29/month) and Business plans: flat monthly prices with included caps, paid with a non-custodial stablecoin checkout, with renewal links and a 3-day grace period.", body: `
+{ path: "/docs/plans-billing", title: "Plans & billing", desc: "Free, Pro ($29/month) and Business plans: flat monthly prices with included caps, paid with a non-custodial checkout. Renewal links, 3-day grace.", body: `
 # Plans & billing
 
 PaidOnChain plans are **flat monthly prices with included caps**, never a percentage of your payment volume. You pay for them the same way your customers pay you: with a **non-custodial stablecoin checkout**. You send USDC or USDT straight to PaidOnChain's wallet. Nothing is charged automatically, and no payment details are stored.

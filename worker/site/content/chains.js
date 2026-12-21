@@ -105,7 +105,7 @@ export function chainLanding(key) {
   const sample = c.family === "evm" ? { to: "0xYourAddress", tx: "0x…" } : c.family === "solana" ? { to: "YourWalletAddress", tx: "5Xy…signature" } : c.family === "tron" ? { to: "TYourAddress", tx: "082d16…txid" } : { to: "bc1qyouraddress", tx: "txid…" };
   const amount = c.family === "bitcoin" ? "0.0015" : "19";
   const tokArg = tok === "USDC" ? "" : `, token: "${c.defaultToken === "native" ? "native" : tok}"`;
-  return { title: `Verify ${tok} payments on ${c.name}`, desc: `Verify ${toks.map(([s]) => s).join(", ") || c.native.symbol} payments on ${c.name} with one call: canonical contracts, confirmations${c.family === "evm" ? ", finality" : ""} and signed receipts. Open source, non-custodial.`, body: `
+  return { title: `Verify ${tok} payments on ${c.name}`, desc: `Verify ${toks.map(([s]) => s).join(", ") || c.native.symbol} payments on ${c.name} with one call: canonical contracts, confirmations${c.family === "evm" ? ", finality" : ""} and signed receipts. Open source.`, body: `
 # Verify ${tok} payments on ${c.name}
 
 PaidOnChain checks that a ${c.name} transaction paid your address at least the amount you expect, ${toks.length ? `in ${toks.filter(([, t]) => t.kind === "native").map(([s]) => s).join(", ") || toks.map(([s]) => s).join(", ")}` : `in ${c.native.symbol}`}, with enough confirmations. Funds go straight to your wallet.
@@ -149,7 +149,7 @@ Add \`order_id\` to get an Ed25519-signed receipt ([details](/docs/receipts)).
 ## Next
 
 - [Idempotent fulfillment](/docs/idempotent-order-fulfillment): make one transaction pay one order
-- [Chain directory](/chains): every supported network
+${key === "tron" ? "- [Verify a USDT TRC-20 payment in Node.js](/docs/verify-usdt-trc20-payment): full guide with order matching\n" : ""}- [Chain directory](/chains): every supported network
 - [Playground](/playground): try a verification in your browser
 ` };
 }

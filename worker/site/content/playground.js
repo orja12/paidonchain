@@ -17,7 +17,7 @@ export function playground() {
   return `<section class="page-head"><div class="wrap">
 <span class="eyebrow"><span class="pill live">Runs in your browser</span> No API key needed</span>
 <h1>Playground</h1>
-<p class="lead">Verify a real stablecoin transfer on any supported chain, check a signed receipt, then audit a whole month of receipts against its signed statement. The verifier runs the same open-source library against public RPC endpoints; receipts are checked with Web Crypto in your browser.</p>
+<p class="lead">Verify a real payment on any supported chain, check a signed receipt, then audit a whole month of receipts against its signed statement. The verifier runs the same open-source library against public RPC endpoints; receipts are checked with Web Crypto in your browser.</p>
 </div></section>
 <div class="wrap">
 <div class="pg">

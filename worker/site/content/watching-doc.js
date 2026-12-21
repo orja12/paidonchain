@@ -1,5 +1,5 @@
 // Docs: server-side address watching.
-export const WATCHING_DOC = { path: "/docs/address-watching", title: "Address watching", desc: "Register your own receiving addresses: PaidOnChain finds incoming stablecoin and native transfers, verifies each one, and matches it to an open checkout or a prepaid meter, or reports it as unmatched.", body: `
+export const WATCHING_DOC = { path: "/docs/address-watching", title: "Address watching", desc: "Register your own receiving addresses: PaidOnChain finds incoming transfers, verifies each one and matches it to an open checkout or a prepaid meter.", body: `
 # Address watching
 
 With [watches](/docs/webhooks) you tell PaidOnChain which transaction to check. With **address watching** you register your own receiving addresses once, and PaidOnChain finds incoming transfers itself, so buyers don't have to paste a transaction hash.
