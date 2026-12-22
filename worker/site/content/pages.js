@@ -210,10 +210,10 @@ export function pricing(c) {
 <a class="btn primary" href="/docs/quickstart">Get a free key</a></div>
 <div class="tier${c.billingOpen ? "" : " dim"}">${c.billingOpen ? '<span class="pill live">Available</span>' : '<span class="pill planned">Opening soon</span>'}<h2>Pro</h2><div class="price">$29 / month</div><ul>
 <li>50,000 verifications a month included, then credits</li><li>10 webhook endpoints, 1,000 active watches, 1,000 open checkouts</li><li>Prepaid meters: 1,000,000 debits a month</li><li>Longer event and delivery history</li><li>Paid in USDC or USDT with a non-custodial checkout; renewal link each month, 3-day grace, never auto-debited</li></ul>
-${c.billingOpen ? '<a class="btn primary" href="/console#billing">Upgrade in the console</a> <a class="btn" href="/docs/plans-billing">How plans work</a>' : '<a class="btn" href="/docs/plans-billing">How plans work</a>'}</div>
+${c.billingOpen ? '<a class="btn primary" href="/console#billing">Upgrade in the console</a> <a class="btn" href="https://buy.stripe.com/28E9ASfQC6ol1kpgpjbQY00" target="_blank" rel="noopener">Pay with card</a> <a class="btn" href="/docs/plans-billing">How plans work</a>' : '<a class="btn" href="/docs/plans-billing">How plans work</a>'}</div>
 <div class="tier${c.billingOpen ? "" : " dim"}">${c.billingOpen ? '<span class="pill live">By quote</span>' : '<span class="pill planned">Opening soon</span>'}<h2>Business</h2><div class="price">From $149 / month</div><ul>
 <li>Custom quote for high volume or custom terms</li><li>No monthly verification or meter debit cap; 50 webhook endpoints</li><li>Xero, QuickBooks and Fiken exports</li><li>Limits, period and price agreed in the quote; paid like Pro</li><li>Uptime commitments only once the infrastructure supports them</li></ul>
-<a class="btn" href="/contact">Ask for a quote</a></div>
+<a class="btn" href="/contact">Ask for a quote</a>${c.billingOpen ? ' <a class="btn" href="https://buy.stripe.com/8x2fZg8oa5khbZ35KFbQY01" target="_blank" rel="noopener">Pay with card</a>' : ''}</div>
 </div></div>
 <section class="wrap fit" aria-labelledby="fit-h">
 <h2 id="fit-h">Who PaidOnChain is for</h2>
