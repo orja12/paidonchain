@@ -308,6 +308,10 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
+## Site (December 2026)
+
+- New [account page](/account): plan, monthly usage, credits, account reference, key rotation and account deletion in one place, linked from the header. No API changes
+
 ## v0.5.2 (2026-12-18, on npm)
 
 - Package, MCP Registry and site descriptions now say what PaidOnChain verifies: stablecoins, native coins and any token (by contract address and decimals) on 27 networks
@@ -513,7 +517,7 @@ Everything below belongs to an **account** (one per API key, kept when you rotat
 
 - Plain verifications (\`/v1/verify\` without \`claim: true\`): the request is processed in memory and not written to storage. Signed receipts from plain verifications are returned to you and not kept.
 - Buyers on checkout pages: we store only the transaction they submit. No names, emails or accounts.
-- No cookies, analytics or advertising trackers. The site keeps your theme choice in your browser (localStorage), and the console and checkout builder keep your API key in that browser tab only (sessionStorage).
+- No cookies, analytics or advertising trackers. The site keeps your theme choice in your browser (localStorage), and the account page, console and checkout builder keep your API key in that browser tab only (sessionStorage).
 
 **Merchants:** \`customer_ref\` and \`metadata\` are stored as you send them. Use opaque ids there, not personal data such as names or emails.
 
@@ -528,8 +532,8 @@ Transactions, addresses and amounts are public on the blockchain by design. We c
 
 ## Your rights
 
-- **Delete everything:** in the [console](/console#keys) (*Key* tab, *Delete account*) or with \`DELETE /v1/account\`. This removes all data listed above for the account and the key itself.
-- **Questions or what we hold:** email [${SUPPORT_EMAIL}](${mail("Data request")}) with your **account reference** (shown in the console), or open a [GitHub issue](${ISSUES}) if you don't mind it being public. Never send your API key.
+- **Delete everything:** on your [account page](/account) or in the [console](/console#keys) (*Key* tab, *Delete account*) or with \`DELETE /v1/account\`. This removes all data listed above for the account and the key itself.
+- **Questions or what we hold:** email [${SUPPORT_EMAIL}](${mail("Data request")}) with your **account reference** (shown on your [account page](/account)), or open a [GitHub issue](${ISSUES}) if you don't mind it being public. Never send your API key.
 - If you're in the EU/EEA, you also have the right to complain to your data protection authority.
 
 ## Changes

@@ -513,6 +513,11 @@ code.addr{word-break:break-all;font-size:13px}
   .c-table td::before{content:attr(data-label);color:var(--mut);font-size:12.5px}
 }
 .c-stats .stat small{display:block;color:var(--mut);font-size:12.5px;margin-top:3px}
+.account .c-head{margin-top:20px}.account .c-limits{margin:14px 0 16px}.a-hint{margin:14px 0 0;color:var(--mut);font-size:14px}.account .panel h2{margin:0 0 12px;font-size:20px}.account #a-body{display:grid;gap:16px}.account .c-head .c-note{flex:1 1 280px;margin:0}.account .c-head #a-signout{margin-left:auto}.account pre{overflow-x:auto;margin:12px 0}.account .panel>:last-child{margin-bottom:0}
+.a-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 22px;margin:0 0 14px;align-items:center}.a-facts dt{color:var(--mut);font-size:14px}.a-facts dd{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;overflow-wrap:anywhere}
+@media (max-width:520px){.a-facts{grid-template-columns:1fr;gap:2px}.a-facts dd{margin-bottom:10px}}
+.icon-btn[aria-current=page]{border-color:var(--acc);color:var(--acc)}
+@media (max-width:400px){.top .in{gap:10px;padding:0 14px}}
 .c-plan-badge{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2)}
 
 /* Playground: statement & receipt-chain verifier */

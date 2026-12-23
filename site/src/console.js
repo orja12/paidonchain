@@ -1,5 +1,6 @@
 // Merchant console. Everything runs in this tab against the public API with your key (kept in
 // sessionStorage for this tab only). Values from the API are always inserted as text, never as HTML.
+import { rotateKey, deleteAccount } from "./key-panel.js";
 const $ = id => document.getElementById(id);
 const KEY = "poc-api-key";
 let key = "";
@@ -69,32 +70,14 @@ async function overview() {
 }
 
 async function keys() {
-  let armed = false;
-  const out = h("pre", { class: "code-plain", hidden: true });
-  const btn = h("button", { class: "btn", type: "button", on: { click: async () => {
-    if (!armed) { armed = true; btn.textContent = "Click again to rotate"; btn.classList.add("danger"); setTimeout(() => { armed = false; btn.textContent = "Rotate API key"; btn.classList.remove("danger"); }, 5000); return; }
-    btn.disabled = true;
-    const r = await api("/v1/keys/rotate", { method: "POST" });
-    if (r.ok) { key = r.api_key; try { sessionStorage.setItem(KEY, key); } catch {} out.hidden = false; out.textContent = r.api_key; note("New key created. Copy it now and update your servers: the old key stops working within about a minute.", "ok"); }
-    else note(r.code + ": " + (r.error || ""), "bad");
-    btn.disabled = false; armed = false; btn.textContent = "Rotate API key"; btn.classList.remove("danger");
-  } } }, "Rotate API key");
-  // delete the account: typed confirmation, because it cannot be undone
-  const confirmIn = h("input", { type: "text", placeholder: "Type DELETE", "aria-label": "Type DELETE to confirm", autocomplete: "off" });
-  const del = h("button", { class: "btn danger", type: "button", on: { click: async () => {
-    if (confirmIn.value.trim() !== "DELETE") { note("Type DELETE to confirm.", "bad"); confirmIn.focus(); return; }
-    del.disabled = true;
-    const r = await api("/v1/account", { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }).catch(() => ({ ok: false }));
-    if (r.ok) { signOut(); $("c-login-err").textContent = "Account deleted. All its data and the key have been removed."; }
-    else { note((r.code || "Error") + ": " + (r.error || "Deletion failed"), "bad"); del.disabled = false; }
-  } } }, "Delete account");
+  const setKey = k => { key = k; try { sessionStorage.setItem(KEY, k); } catch {} };
   return h("div", {},
-    h("p", {}, "Signed in with ", h("code", {}, key.slice(0, 8) + "…" + key.slice(-4)), ". Keys are stored only as a hash on the server."),
+    h("p", {}, "Signed in with ", h("code", {}, key.slice(0, 8) + "…" + key.slice(-4)), ". Keys are stored only as a hash on the server. Your plan, usage and security settings are together on the ", h("a", { href: "/account" }, "account page"), "."),
     h("p", {}, "Rotating replaces this key with a new one. Usage, credits, claims, webhooks and checkouts stay with your account. Use it if a key may have leaked, or to revoke a key you no longer trust."),
-    btn, out,
+    ...rotateKey({ h, api, note, onKey: setKey }),
     h("h3", {}, "Delete account"),
     h("p", {}, "Deletes everything this account stored (claims, watches, events, webhooks, checkouts, usage and plan) and the key itself. Plan renewals stop first. Unused credits and the rest of a paid period are lost. This cannot be undone."),
-    h("form", { class: "c-inline", on: { submit: e => { e.preventDefault(); del.click(); } } }, confirmIn, del));
+    deleteAccount({ h, api, note, onDeleted: () => { signOut(); $("c-login-err").textContent = "Account deleted. All its data and the key have been removed."; } }));
 }
 
 async function checkouts() {

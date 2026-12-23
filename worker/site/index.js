@@ -11,6 +11,7 @@ import { playground } from "./content/playground.js";
 import { statusPage } from "./content/status.js";
 import { builderPage } from "./content/pay.js";
 import { consolePage } from "./content/console.js";
+import { accountPage } from "./content/account.js";
 import { chainsDoc, chainsDirectory, chainLanding, CHAIN_KEYS } from "./content/chains.js";
 import { comparePage, compareIndex, COMPARE_PATHS, USE_CASES, USE_CASE_PATHS } from "./content/compare.js";
 import { ASSETS } from "./assets.js";
@@ -65,6 +66,7 @@ export function route(path, ctx) {
   if (path === "/pricing") return { status: 200, html: layout({ title: "Pricing", desc: "Free MIT self-hosting; hosted API with 100 free verifications per month; Pro at $29/month and Business from $149/month, paid in stablecoins. Never a percentage of your sales.", path, body: pricing(ctx) }) };
   if (path === "/faq") return { status: 200, html: layout({ title: "FAQ", desc: "Common questions about PaidOnChain: custody, tokens, double claims, receipts, confirmations.", path, body: faqPage(), jsonld: faqLd() }) };
   if (path === "/console") return { status: 200, html: layout({ title: "Console", desc: "Manage PaidOnChain usage, keys, checkouts, claims, webhooks, events and watches in your browser.", path, body: consolePage(), noindex: true }) };
+  if (path === "/account") return { status: 200, html: layout({ title: "Account", desc: "Your PaidOnChain account: plan, usage, API key rotation and account deletion.", path, body: accountPage(), noindex: true }) };
   if (path === "/checkout/builder") return { status: 200, html: layout({ title: "Checkout builder", desc: "Create a hosted, non-custodial stablecoin checkout: payment link, QR code and embeddable button, with signed webhooks and receipts.", path, body: builderPage() }) };
   if (path === "/status") return { status: 200, html: layout({ title: "Status", desc: "Live status of the PaidOnChain API, receipt signing, claims ledger and every public RPC, checked from your browser.", path, body: statusPage() + `<script type="module" src="${ASSETS.status}"></script>` }) };
   if (path === "/chains") return { status: 200, html: layout({ title: "Chain & token directory", desc: "Every network, stablecoin, native coin and token PaidOnChain verifies: EVM chains, Solana, Tron and Bitcoin, with contract addresses and live RPC health.", path, body: chainsDirectory() + `<script type="module" src="${ASSETS.chains}"></script>` }) };
