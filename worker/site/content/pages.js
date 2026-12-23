@@ -14,7 +14,7 @@ const mail = subject => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(su
 const codeBox = (label, lang, src) => `<div class="code"><div class="code-bar"><span>${label}</span><button class="cp" type="button" aria-label="Copy code">Copy</button></div><pre><code>${highlight(src, lang)}</code></pre></div>`;
 
 const STORY = [
-  { kicker: "01 · On-chain transfer", title: "The buyer pays your address. Directly.", body: "Any wallet, on Ethereum, Base, Solana, Tron and 20+ other networks. No processor sits in the middle and nothing is held in custody: the stablecoin moves from the buyer to you, and the chain records the transfer.", points: ["Issuer token contracts only (USDC, USDT, EURC, DAI)", "Works with any wallet or exchange withdrawal", "EIP-681 links and QR codes via <code>paymentURI()</code>"],
+  { kicker: "01 · On-chain transfer", title: "The buyer pays your address. Directly.", body: "Any wallet, on Ethereum, Base, Solana, Tron and 20+ other networks. No processor sits in the middle and nothing is held in custody: the coin or token moves from the buyer to you, and the chain records the transfer.", points: ["Issuer contracts for named tokens (USDC, USDT, EURC, DAI); any other token by contract address and decimals", "Works with any wallet or exchange withdrawal", "EIP-681 links and QR codes via <code>paymentURI()</code>"],
     tab: "transfer log", lang: "json", code: `{
   "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   "topics": [
@@ -74,7 +74,7 @@ export function home() {
 <div class="hero-bg" aria-hidden="true"></div>
 <div class="hero-stage" data-src="${ASSETS.hero}">
 ${POSTER}
-<canvas aria-label="Animated illustration: stablecoin transfers from many chains flow into a verifier that stamps an Ed25519 receipt" role="img"></canvas>
+<canvas aria-label="Animated illustration: crypto transfers from many chains flow into a verifier that stamps an Ed25519 receipt" role="img"></canvas>
 <span class="hero-label" data-p="[-3.55,3.25,-1.2]"><i class="lb-b"></i>24 EVM chains</span>
 <span class="hero-label" data-p="[-3.55,-3.25,-0.9]"><i class="lb-a"></i>Solana · Tron · Bitcoin</span>
 <span class="hero-label" data-p="[0,1.95,0]">/v1/verify</span>
@@ -82,9 +82,9 @@ ${POSTER}
 </div>
 <div class="hero-fade" aria-hidden="true"></div>
 <div class="wrap"><div class="copy">
-<span class="eyebrow"><span class="pill live">v${VERSION.split(".").slice(0, 2).join(".")} · MIT</span> USDC · USDT · EURC on 24 EVM chains, Solana, Tron &amp; Bitcoin</span>
+<span class="eyebrow"><span class="pill live">v${VERSION.split(".").slice(0, 2).join(".")} · MIT</span> Stablecoins · native coins · any token on 24 EVM chains, Solana, Tron &amp; Bitcoin</span>
 <h1 id="hero-h">Verify on-chain payments <span class="grad">without a heavy gateway.</span></h1>
-<p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in USDC, USDT, EURC or the native coin, straight from the issuer's own contract, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
+<p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in USDC, USDT, EURC, DAI, the native coin or any token by contract address and decimals, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
 <div class="ctas"><a class="btn primary" href="/playground">Try the verifier <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="/docs">Read the docs</a><a class="btn ghost" href="/docs/self-hosting">Self-host</a></div>
 <div class="install"><span><b>$</b> npm install paidonchain</span></div>
 </div></div>
@@ -155,7 +155,7 @@ export function docsIndex() {
   return `
 # Documentation
 
-PaidOnChain verifies that an on-chain transaction paid your address at least a given amount of an issuer-native stablecoin (or native coin) on EVM chains, Solana, Tron or Bitcoin. Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
+PaidOnChain verifies that an on-chain transaction paid your address at least a given amount in a stablecoin, the native coin or any token by contract address and decimals, on EVM chains, Solana, Tron or Bitcoin. Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
 
 ## Start here
 
@@ -275,7 +275,7 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 ## Shipped
 
 - **Paid plans (December 2026):** Pro ($29 per 30 days) and Business (by quote), paid with non-custodial stablecoin checkout; self-service account deletion
-- **MCP Registry (December 2026):** \`paidonchain-mcp\` listed as \`io.github.orja12/paidonchain\` (library 0.5.1, on npm)
+- **MCP Registry (December 2026):** \`paidonchain-mcp\` listed as \`io.github.orja12/paidonchain\` (library 0.5.2, on npm)
 - **Library 0.5.0 (on npm):** receipt v2 with journal and statements, Hono / Express / Next.js middleware, \`paidonchain-mcp\`, \`paidonchain/x402\` and the mock chain
 - **Library 0.4.0:** \`verifyWebhook\`, \`signWebhook\` and \`parseSignatureHeader\` with TypeScript types
 - **Hosted API (December 2026):** merchant console and key rotation (beta); hosted checkout with embeddable button, printable receipts and renewal links (beta); signed webhooks and confirmation watcher (beta); double-claim protection (\`claim: true\`, beta), OpenAPI 3.1 spec, Postman collection, \`llms.txt\`, live status page
@@ -360,7 +360,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - \`DELETE /v1/account\` and *Delete account* in the console: stops plan renewals, then removes all of the account's data and its key
 - [Privacy policy](/legal/privacy) rewritten to list exactly what the hosted API stores and for how long; [Terms](/legal/terms) gain a Paid plans section; [Contact](/contact) has a prefilled Business quote request
 - [Playground](/playground): paste a block explorer link instead of a hash (the chain is picked for you); advanced and hosted-API settings sit in collapsed panels; receipts are checked against the published keys automatically
-- Playground: drop or upload a receipt \`.json\` file to check it at once; "Verify this receipt →" hands a hosted-API receipt to the receipt verifier; pre-filled links (\`/playground?chain=base&token=USDC&tx=…&to=…&min=19.5\`, plus \`bridged\`, \`confirmations\`, \`finality\`) and a "Copy shareable link" button. API keys are never read from or written to links
+- Playground: drop or upload a receipt \`.json\` file to check it at once; "Verify this receipt →" hands a hosted-API receipt to the receipt verifier; pre-filled links (\`/playground?chain=base&token=<redacted>&tx=…&to=…&min=19.5\`, plus \`bridged\`, \`confirmations\`, \`finality\`) and a "Copy shareable link" button. API keys are never read from or written to links
 - Quickstart covers every supported stablecoin and chain and explains \`claim: true\` for idempotent fulfillment; the docs badge follows the published library version
 
 **Plans and billing**
