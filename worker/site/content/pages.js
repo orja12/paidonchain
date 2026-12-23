@@ -360,7 +360,7 @@ All notable changes to the library (\`paidonchain\` on npm), the hosted API and 
 - \`DELETE /v1/account\` and *Delete account* in the console: stops plan renewals, then removes all of the account's data and its key
 - [Privacy policy](/legal/privacy) rewritten to list exactly what the hosted API stores and for how long; [Terms](/legal/terms) gain a Paid plans section; [Contact](/contact) has a prefilled Business quote request
 - [Playground](/playground): paste a block explorer link instead of a hash (the chain is picked for you); advanced and hosted-API settings sit in collapsed panels; receipts are checked against the published keys automatically
-- Playground: drop or upload a receipt \`.json\` file to check it at once; "Verify this receipt →" hands a hosted-API receipt to the receipt verifier; pre-filled links (\`/playground?chain=base&token=<redacted>&tx=…&to=…&min=19.5\`, plus \`bridged\`, \`confirmations\`, \`finality\`) and a "Copy shareable link" button. API keys are never read from or written to links
+- Playground: drop or upload a receipt \`.json\` file to check it at once; "Verify this receipt →" hands a hosted-API receipt to the receipt verifier; pre-filled links (\`/playground?chain=base&token=USDC&tx=…&to=…&min=19.5\`, plus \`bridged\`, \`confirmations\`, \`finality\`) and a "Copy shareable link" button. API keys are never read from or written to links
 - Quickstart covers every supported stablecoin and chain and explains \`claim: true\` for idempotent fulfillment; the docs badge follows the published library version
 
 **Plans and billing**
