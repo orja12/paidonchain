@@ -57,7 +57,7 @@ export function layout({ title, desc, path, body, noindex = false, jsonld = null
 <link rel="canonical" href="${ORIGIN}${path}">${noindex ? '<meta name="robots" content="noindex">' : ""}
 <meta name="google-site-verification" content="If7w0aQpztlZIafLmAhRgHqRGwtSgjyGRg53bMRwB5o">
 <meta property="og:type" content="website"><meta property="og:site_name" content="PaidOnChain"><meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${ORIGIN}${path}">
-<meta property="og:image" content="${ORIGIN}${ASSETS.og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="PaidOnChain: stablecoin transfers from many chains verified into a signed Ed25519 receipt">
+<meta property="og:image" content="${ORIGIN}${ASSETS.og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="PaidOnChain: crypto transfers from many chains verified into a signed Ed25519 receipt">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${ORIGIN}${ASSETS.og}">
 <meta name="theme-color" content="#07090c" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)">
 <link rel="icon" href="${ASSETS.icon}" type="image/svg+xml">${jsonld ? "\n" + [].concat(jsonld).map(ldJson).join("") : ""}
