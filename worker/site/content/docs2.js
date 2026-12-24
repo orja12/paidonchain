@@ -194,6 +194,12 @@ The hosted service's billing constants live at the top of \`worker/app.js\`: \`T
 | \`RECEIPT_KID\` | var | key id written into receipts (default: the JWK's \`kid\`, else derived from the public key) |
 | \`RECEIPT_PUBLIC_KEYS\` | var | JSON array of extra **public** JWKs to keep publishing (retired keys) |
 | \`RECEIPT_ISSUER\` | var | issuer label in receipts (default: the request origin) |
+| \`X402_ENABLED\` | var | \`1\` turns on [pay per call with x402](/docs/smart-accounts-x402#pay-per-call-with-x402). Needs the \`LEDGER\` binding. Off by default |
+| \`CDP_API_KEY_ID\`, \`CDP_API_KEY_SECRET\` | secrets | Coinbase Developer Platform API key (Ed25519) for its hosted facilitator. x402 stays off without them |
+| \`X402_PAY_TO\` | var | address that receives the payments (default: \`TREASURY\`) |
+| \`X402_NETWORK\` | var | \`base\` (default) or \`base-sepolia\` |
+| \`X402_FACILITATOR_URL\` | var | another x402 v2 facilitator, for example \`https://x402.org/facilitator\` on testnet |
+| \`X402_MONTHLY_CAP\` | var | paid calls per calendar month (UTC), default 950 |
 
 ## Signing key
 

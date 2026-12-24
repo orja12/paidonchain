@@ -308,6 +308,13 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
+## Hosted API (2026-12-24)
+
+Server-side only; no library release needed.
+
+- Pay per call with [x402](/docs/smart-accounts-x402#pay-per-call-with-x402): \`POST /v1/verify\` without an API key can be paid with 0.001 USDC on Base (x402 version 2). Terms are at \`/.well-known/x402\`; \`/v1/health\` reports \`x402.enabled\`
+- **Changed:** where x402 is enabled, \`POST /v1/verify\` without an \`Authorization\` header answers 402 with the price instead of 401. An invalid key is still 401, and nothing changes for requests with a key
+
 ## Site (December 2026)
 
 - New [account page](/account): plan, monthly usage, credits, account reference, key rotation and account deletion in one place, linked from the header. No API changes
@@ -496,7 +503,7 @@ ${FAQ.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${a}<
 export const PRIVACY = `
 # Privacy policy
 
-Last updated: 15 December 2026. PaidOnChain is run by an individual open-source maintainer. This describes what the PaidOnChain website and hosted API (at \`paidonchain.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
+Last updated: 24 December 2026. PaidOnChain is run by an individual open-source maintainer. This describes what the PaidOnChain website and hosted API (at \`paidonchain.dev\`) process. The open-source library and self-hosted deployments don't send anything to us.
 
 ## What we store
 
@@ -512,10 +519,12 @@ Everything below belongs to an **account** (one per API key, kept when you rotat
 | Checkouts: title, description, amount, your receiving addresses, \`order_id\`, \`customer_ref\`, \`metadata\`, the transaction a buyer submitted, the receipt | hosted checkout pages and receipts | until you delete the account |
 | A SHA-256 hash of your IP address, with a counter of API keys created that day | limit key creation abuse | 48 hours |
 | Transaction hashes redeemed for credits | prevent redeeming one payment twice | as long as the service runs |
+| Calls paid with x402 (no account): payer address, payment id, hashes of the request and signature, settlement transaction, and the answer | never charge twice for one payment, and return the answer again if it was lost | the answer for about 24 hours, the rest for about 30 days |
+| A SHA-256 hash of your IP address and the payer address, with a counter of unpaid x402 attempts | limit abuse | about 10 minutes |
 
 ## What we don't store
 
-- Plain verifications (\`/v1/verify\` without \`claim: true\`): the request is processed in memory and not written to storage. Signed receipts from plain verifications are returned to you and not kept.
+- Plain verifications (\`/v1/verify\` with an API key and without \`claim: true\`): the request is processed in memory and not written to storage. Signed receipts from plain verifications are returned to you and not kept.
 - Buyers on checkout pages: we store only the transaction they submit. No names, emails or accounts.
 - No cookies, analytics or advertising trackers. The site keeps your theme choice in your browser (localStorage), and the account page, console and checkout builder keep your API key in that browser tab only (sessionStorage).
 
@@ -524,6 +533,7 @@ Everything below belongs to an **account** (one per API key, kept when you rotat
 ## Processors
 
 - **Cloudflare** runs the service and stores the data above, and may keep standard request logs (such as IP address and URL) under [its privacy policy](https://www.cloudflare.com/privacypolicy/).
+- **Coinbase Developer Platform** receives the signed payment (payer address, amount, signature) when you pay for a call with x402, to check and settle it.
 - **Public blockchain RPC providers** (listed per network in the [chain directory](/chains)) receive the transaction hashes and addresses we look up. Pages that check the chain from your browser (checkout pages, the playground, the status page and the chain directory) call them directly, so they also see your IP address.
 
 ## Public blockchain data
