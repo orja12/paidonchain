@@ -13,6 +13,7 @@ import { Meters } from "./meters.js";
 import { Addresses, addressSpec } from "./addresses.js";
 import { Risk } from "./risk.js";
 import { Reconcile } from "./reconcile.js";
+import { X402Gate } from "./x402.js";
 
 const MAX_LIST = 100;
 
@@ -45,6 +46,7 @@ export class Ledger {
     this.addresses = new Addresses(this.ctx, this.env, this);
     this.reconcile = new Reconcile(this.ctx, this.env, this);   // reconciliation ledger, month close, exports   // server-side watching of the merchant's own addresses
     this.hooks.addresses = this.addresses;
+    this.x402 = null;   // pay-per-call payments: created on first use, only in the x402 object
   }
 
   /** Delete everything this account stored (claims, watches, events, webhooks, checkouts, usage, billing). */
@@ -151,6 +153,8 @@ export class Ledger {
       case "/reconcile/export": out = this.reconcile.exportCsv(body.period, body.format, body.valuation); if (out.report) delete out.report; break;
       case "/addresses/settings/get": out = { settings: this.addresses.settingsOut() }; break;
       case "/addresses/settings/set": out = { settings: this.addresses.setSettings(body.settings) }; break;
+      case "/x402/begin": case "/x402/abandon": case "/x402/settling": case "/x402/settled": case "/x402/noteTx": case "/x402/stats":
+        this.x402 ??= new X402Gate(this.ctx); out = this.x402[url.pathname.slice(6)](body ?? undefined); break;
       case "/account/delete": await this.wipe(); out = { deleted: true }; break;
       case "/billing/state": out = { billing: this.hooks.billing.state() }; break;
       case "/billing/activate": out = await this.hooks.billing.activate(body); break;
@@ -198,6 +202,7 @@ export function ledgerFor(env, accountId) {
     reconcile: (path, body) => call("/reconcile/" + path, body),
     usage: (path, body) => call("/usage/" + path, body),
     billing: (path, body) => call("/billing/" + path, body),
+    x402: (path, body) => call("/x402/" + path, body),
     deleteAll: () => call("/account/delete", {}),
     /** The raw response (for streams). */
     raw: path => stub.fetch("https://ledger.internal" + path),

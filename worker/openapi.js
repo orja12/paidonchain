@@ -35,11 +35,14 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
         responses: { 200: resp("Verdict: ok, or code PAYER_MISMATCH / UNDERPAID / NOT_FOUND / ...; billed as one verification", { type: "object", properties: { ok: { type: "boolean" }, code: { type: "string" }, chain: { type: "string" }, tx: { type: "string" }, payer: { type: ["string", "null"] }, paid: { type: ["string", "null"] }, receipt: { type: ["object", "null"] }, claim: { type: ["object", "null"] }, billed: { type: "string" } } }), ...errors(400, 401, 402, 409, 502, 503) } } },
       "/v1/verify": { post: {
         tags: ["Verification"], operationId: "verifyPayment", summary: "Verify that a transaction paid at least min_amount of a token to an address",
+        description: "With an API key: billed as one verification. Without an Authorization header, where x402 is enabled (GET /v1/health: x402.enabled): HTTP 402 with a PAYMENT-REQUIRED header; pay 0.001 USDC on Base with an x402 v2 client and send the request again with PAYMENT-SIGNATURE. claim: true needs an API key.",
+        security: [{ apiKey: [] }, {}],
+        parameters: [{ name: "PAYMENT-SIGNATURE", in: "header", required: false, schema: { type: "string" }, description: "x402 v2 PaymentPayload (base64 JSON), for calls without an API key" }],
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/VerifyRequest" }, examples: {
           base: { summary: "USDC on Base", value: { chain: "base", tx: "0x" + "ab".repeat(32), to: "0x" + "22".repeat(20), min_amount: "19" } },
           claim: { summary: "With receipt and double-claim protection", value: { chain: "ethereum", token: "USDT", tx: "0x" + "ab".repeat(32), to: "0x" + "22".repeat(20), min_amount: "250", order_id: "1042", claim: true } },
         } } } },
-        responses: { 200: resp("Verification result (ok true or false). Billed unless claim.status is existing.", { $ref: "#/components/schemas/VerifyResult" }), ...errors(400, 401, 402, 409, 413, 501, 502, 503) },
+        responses: { 200: resp("Verification result (ok true or false). Billed unless claim.status is existing.", { $ref: "#/components/schemas/VerifyResult" }), ...errors(400, 401, 402, 409, 413, 429, 501, 502, 503) },
       } },
       "/v1/addresses": {
         get: { tags: ["Watching"], operationId: "listAddresses", summary: "Your watched receiving addresses, with the per-account RPC settings (URLs masked)", responses: { 200: resp("Addresses", { type: "object", properties: { ok: { const: true }, addresses: { type: "array", items: { $ref: "#/components/schemas/WatchedAddress" } }, settings: { $ref: "#/components/schemas/AddressSettings" } } }), ...errors(401, 501, 503) } },
@@ -171,6 +174,7 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
       "/v1/keys": { post: { tags: ["Account"], operationId: "createKey", summary: "Create an API key (shown once)", security: [], responses: { 200: resp("New key", { type: "object", properties: { ok: { const: true }, api_key: { type: "string", pattern: "^poc_[0-9a-f]{48}$" }, free_per_month: { type: "integer" } } }), ...errors(429) } } },
       "/v1/health": { get: { tags: ["Discovery"], operationId: "health", summary: "Service status, receipt signing and claims availability", security: [], responses: { 200: resp("Health", { type: "object" }) } } },
       "/v1/chains": { get: { tags: ["Discovery"], operationId: "chains", summary: "Every supported chain and token with addresses, decimals and defaults", security: [], responses: { 200: resp("Chains", { type: "object", properties: { ok: { const: true }, chains: { type: "array", items: { type: "object" } }, not_supported: { type: "array" } } }) } } },
+      "/.well-known/x402": { get: { tags: ["Discovery"], operationId: "x402Manifest", summary: "What can be paid per call with x402 v2, and the price (404 where x402 is off)", security: [], responses: { 200: resp("Manifest", { type: "object", properties: { x402Version: { const: 2 }, resources: { type: "array", items: { type: "object" } } } }), ...errors(404) } } },
       "/.well-known/paidonchain-keys.json": { get: { tags: ["Discovery"], operationId: "receiptKeys", summary: "Public Ed25519 keys (JWKS) for verifying receipts", security: [], responses: { 200: resp("JWKS", { type: "object", properties: { issuer: { type: "string" }, keys: { type: "array", items: { type: "object" } } } }) } } },
     },
     components: {
@@ -280,6 +284,7 @@ Key facts:
 - Results: \`ok: true\` with \`paid\`, or \`ok: false\` with \`code\` (NOT_FOUND, PENDING, NOT_FINAL, FAILED_TX, NO_TRANSFER, UNDERPAID). RPC problems are errors, never a payment verdict.
 - \`claim: true\` with \`order_id\` makes a transaction usable by one order only (HTTP 409 ALREADY_CLAIMED otherwise).
 - Pay-per-request APIs and AI agents: an HTTP 402 pattern with instant API keys (POST /v1/keys, no sign-up) and offline-verifiable receipts: ${origin}/docs/agents-pay-per-request
+- Agents can pay per call without an account: POST /v1/verify over x402 v2, 0.001 USDC on Base (terms: ${origin}/.well-known/x402): ${origin}/docs/smart-accounts-x402#pay-per-call-with-x402
 - Hosted non-custodial checkout pages, signed webhooks (Ed25519) and a confirmation watcher are available on the hosted API.
 
 ## Docs

@@ -16,13 +16,14 @@ import { UNITS as METER_UNITS, PAYER_ID } from "../cloud/meters.js";
 import { validRpcUrl } from "../cloud/addresses.js";
 import { parseRates, EXPORT_FORMATS } from "../cloud/reconcile.js";
 import { verifyX402Settlement, decodeSettlementHeader, decodePaymentHeader } from "../src/middleware/x402.js";
+import { X402_ACCOUNT, X402_PRICE, x402Config, paymentRequired, manifest, encodeX402, readPayment, facilitatorVerify, facilitatorSettle, authorizationUsed, settlementHeader, requirements } from "../cloud/x402.js";
 export { rpcFor, normTx } from "./core.js";
 
 export const TREASURY = "0xB1a65c3a55Cb23B230b3e11C1Ea08504a3099c8e"; // receives credit purchases
 export const FREE_PER_MONTH = 100;
 export const CHECKS_PER_USDC = 1000;     // 0.001 USDC per check
 export const MIN_PURCHASE_USDC = "5";
-export const API_VERSION = "2026-12-15";
+export const API_VERSION = "2026-12-24";
 export const CREDIT_CHAINS = ["base", "arbitrum"]; // credits are bought with native USDC on these chains
 const KEYS_PER_IP_PER_DAY = 3;
 const MAX_BODY_BYTES = 16 * 1024;
@@ -32,7 +33,7 @@ const P = "poc:"; // KV key prefix
 const INDEXNOW_KEY = "782ff3c97f920dcafa173369221aed48";
 const ORDER_ID = /^[\x20-\x7E]{1,128}$/; // printable ASCII, 1-128 chars
 
-const CORS = { "access-control-allow-origin": "*", "access-control-expose-headers": "x-request-id, x-paidonchain-api-version" };
+const CORS = { "access-control-allow-origin": "*", "access-control-expose-headers": "x-request-id, x-paidonchain-api-version, payment-required, payment-response" };
 const json = (o, s = 200, rid = "") => new Response(JSON.stringify(o, null, 2), {
   status: s,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-request-id": rid, "x-paidonchain-api-version": API_VERSION, "x-content-type-options": "nosniff", ...CORS },
@@ -118,11 +119,109 @@ async function readJson(req) {
   return { body: b };
 }
 
+// ---- pay per call without an account: POST /v1/verify over x402 (cloud/x402.js, AGPL-3.0-only) ----
+const withHeaders = (res, h) => { for (const [k, v] of Object.entries(h)) res.headers.set(k, v); return res; };
+const within = (promise, ms) => { let t; return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(new PaidOnChainError("RPC_TIMEOUT", "Verification timed out")), ms); })]).finally(() => clearTimeout(t)); };
+
+async function payPerCall(req, env, cfg, origin, rid) {
+  const challenge = (error, code = "PAYMENT_REQUIRED", extra = {}) => {
+    const pr = paymentRequired(cfg, origin, error);
+    return withHeaders(json({ ...pr, ok: false, code, note: `Pay ${X402_PRICE} USDC per call over x402, or create a free API key with POST /v1/keys.`, request_id: rid }, 402, rid), { "payment-required": encodeX402(pr), ...extra });
+  };
+  const header = req.headers.get("payment-signature");
+  if (!header) return challenge(req.headers.get("x-payment") ? "x402 version 2 is required: send PAYMENT-SIGNATURE" : undefined);
+  if (req.method !== "POST") return err("METHOD_NOT_ALLOWED", "Use POST (not charged)", 405, rid);
+
+  const pay = await readPayment(cfg, header);
+  if (pay.error) return pay.error[2] === 402 ? challenge(pay.error[1], pay.error[0]) : err(pay.error[0], pay.error[1] + " (not charged)", pay.error[2], rid);
+  const { body: b, error } = await readJson(req);
+  if (error) return err(error[0], error[1] + " (not charged)", error[2], rid);
+  const chain = b.chain ?? "base", minConf = b.min_confirmations;
+  const orderId = typeof b.order_id === "number" && Number.isSafeInteger(b.order_id) ? String(b.order_id) : b.order_id ?? null;
+  if (orderId != null && !(typeof orderId === "string" && ORDER_ID.test(orderId))) return err("BAD_ORDER_ID", "order_id must be 1-128 printable ASCII characters (not charged)", 400, rid);
+  if (typeof chain !== "string" || !Object.hasOwn(CHAINS, chain)) return err("BAD_CHAIN", `Unsupported chain. Supported: ${Object.keys(CHAINS).join(", ")} (not charged)`, 400, rid);
+  if (minConf != null && !Number.isInteger(Number(minConf))) return err("BAD_CONFIRMATIONS", "min_confirmations must be an integer (not charged)", 400, rid);
+  if (b.request_digest != null && !(typeof b.request_digest === "string" && REQUEST_DIGEST.test(b.request_digest))) return err("BAD_REQUEST_DIGEST", "request_digest must be 64 lowercase hex characters (not charged)", 400, rid);
+  if (b.claim != null && b.claim !== false) return err("BAD_CLAIM", "claim needs an account: use an API key from POST /v1/keys (not charged)", 400, rid);
+  if (b.receipt_version != null && b.receipt_version !== 2) return err("BAD_RECEIPT_VERSION", "Pay-per-call receipts are version 2 (not charged)", 400, rid);
+
+  const gate = ledgerFor(env, X402_ACCOUNT), ip = await sha256(req.headers.get("cf-connecting-ip") || "unknown"), id = pay.id, cap = cfg.monthlyCap;
+  const down = () => err("X402_UNAVAILABLE", "Payments are temporarily unavailable; not charged. Retry, or use an API key.", 503, rid);
+  const abandon = o => gate.x402("abandon", { id, ...o }).catch(() => null);
+  const refused = reason => challenge(reason, "PAYMENT_FAILED", { "payment-response": settlementHeader(cfg, pay, { success: false, reason }) });
+  const paid = (result, tx) => withHeaders(json({ ...result, billed: "x402", payment: { protocol: "x402", amount: X402_PRICE, token: "USDC", network: requirements(cfg).network, payer: pay.payer, tx: tx ?? null }, request_id: rid }, 200, rid),
+    { "payment-response": settlementHeader(cfg, pay, { success: true, tx }) });
+  const unsure = () => withHeaders(err("SETTLEMENT_PENDING", "The payment may still settle. Send the same request with the same PAYMENT-SIGNATURE again: you will not be charged twice.", 503, rid), { "retry-after": "5" });
+
+  let st;
+  try { st = await gate.x402("begin", { id, fingerprint: pay.fingerprint, request: await sha256(JSON.stringify(b)), validBefore: pay.validBefore, ip, cap }); } catch { return down(); }
+  if (st.status === "conflict") return err("PAYMENT_REUSED", "This payment authorization was already used for a different request. Sign a new one.", 409, rid);
+  if (st.status === "busy") return withHeaders(err("PAYMENT_IN_PROGRESS", "This payment is already being processed. Retry shortly.", 409, rid), { "retry-after": "5" });
+  if (st.status === "limited") return withHeaders(err("RATE_LIMITED", "Too many unpaid attempts. Not charged; retry in a few minutes.", 429, rid), { "retry-after": "600" });
+  if (st.status === "capped") return err("X402_LIMIT_REACHED", "Pay-per-call is at its monthly limit; not charged. Create a free API key with POST /v1/keys.", 503, rid);
+  if (st.status === "settled") return st.result ? paid(st.result, st.tx) : err("PAYMENT_REUSED", "This payment was already used and its answer has expired. Sign a new one.", 409, rid);
+
+  const settle = async (result) => {
+    const s = await facilitatorSettle(cfg, pay);
+    if (s.rejected) { await abandon({ payerVerified: true }); return refused(s.reason); }
+    if (!s.settled) {   // no clear answer: ask the token contract whether the authorization was used
+      if (s.tx) await gate.x402("noteTx", { id, tx: s.tx }).catch(() => null);
+      if (await authorizationUsed(cfg, pay, rpcFor(env, cfg.chain)) !== true) return unsure();
+    }
+    await gate.x402("settled", { id, tx: s.tx, ip }).catch(() => null);   // if this write is lost, a retry finds the authorization used
+    return paid(result, s.tx);
+  };
+
+  if (st.status === "settling") {   // a retry after a lost settle answer
+    const used = await authorizationUsed(cfg, pay, rpcFor(env, cfg.chain));
+    if (used === true) {
+      if (!st.result) return err("PAYMENT_REUSED", "This payment was already used and its answer has expired. Sign a new one.", 409, rid);
+      await gate.x402("settled", { id, ip }).catch(() => null);
+      return paid(st.result, st.tx);
+    }
+    if (used === null) return unsure();
+    if (pay.validBefore * 1000 < Date.now() - 60_000) { await abandon({ keepCount: true }); return refused("authorization_expired"); }   // can no longer settle
+    if (pay.validBefore * 1000 < Date.now()) return unsure();
+    return settle(st.result);
+  }
+
+  if (pay.notYetValid || pay.expiring) { await abandon(); return refused(pay.expiring ? "authorization_expires_too_soon" : "authorization_not_yet_valid"); }
+  const v = await facilitatorVerify(cfg, pay);
+  if (v.unavailable) { await abandon(); return down(); }
+  if (!v.valid) { await abandon(); return refused(v.reason); }
+
+  let result;
+  try {
+    const minAmount = b.min_amount ?? b.minAmount;
+    const r = await within(verifyPayment({
+      chain, tx: b.tx, to: b.to, minAmount, token: b.token ?? undefined, decimals: b.decimals ?? undefined, allowBridged: b.allow_bridged === true,
+      minConfirmations: minConf == null ? undefined : Math.min(Math.max(Number(minConf), CHAINS[chain].family === "solana" ? 0 : 1), 64),
+      finality: b.finality ?? undefined, rpc: rpcFor(env, chain), details: orderId != null,
+    }), 30_000);
+    result = { ...r };
+    if (orderId != null) {   // signed, but not chained: there is no account journal to chain it in
+      const atFinal = (b.finality ?? CHAINS[chain].finality) === "finalized";
+      Object.assign(result, { order_id: orderId }, await buildReceipt(env, origin, { chain, tx: b.tx, to: b.to, minAmount, orderId, r, requestDigest: b.request_digest ?? null, finality: atFinal && r.ok ? "finalized" : "confirmed" })
+        .catch(() => ({ receipt: null, receipt_error: "SIGNING_ERROR" })));
+    }
+  } catch (e) {
+    await abandon({ payerVerified: true });
+    if (e instanceof PaidOnChainError && e.code.startsWith("RPC")) return err(e.code, "Upstream RPC failed; not charged. Retry.", 502, rid);
+    if (e instanceof PaidOnChainError) return err(e.code, e.message + " (not charged)", 400, rid);
+    return err("INTERNAL", "Unexpected error; not charged.", 500, rid);
+  }
+  if (pay.validBefore * 1000 < Date.now() + 6000) { await abandon({ payerVerified: true }); return refused("authorization_expires_too_soon"); }
+  let go;
+  try { go = await gate.x402("settling", { id, result, cap }); } catch { return down(); }
+  if (!go.ok) { if (go.code === "capped") await abandon(); return go.code === "capped" ? err("X402_LIMIT_REACHED", "Pay-per-call is at its monthly limit; not charged. Create a free API key with POST /v1/keys.", 503, rid) : down(); }
+  return settle(result);
+}
+
 const APP = {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname;
     const rid = newRequestId();
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-max-age": "86400" } });
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "access-control-allow-headers": "authorization, content-type, payment-signature", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-max-age": "86400" } });
 
     // ---- static/meta ----
     if (req.method === "GET" && path === "/" + INDEXNOW_KEY + ".txt") return new Response(INDEXNOW_KEY, { headers: { "content-type": "text/plain" } });
@@ -149,13 +248,18 @@ const APP = {
       return json({ issuer: String(env?.RECEIPT_ISSUER || url.origin), keys: await publishedKeys(env) }, 200, rid);
     }
 
+    const x402 = x402Config(env, TREASURY);
+    if (req.method === "GET" && path === "/.well-known/x402" && x402) {
+      return new Response(JSON.stringify(manifest(x402, url.origin), null, 2), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
+    }
+
     // ---- API ----
     if (req.method === "GET" && path === "/v1/chains") {
       return json({ ok: true, api_version: API_VERSION, chains: listChains(), not_supported: NOT_SUPPORTED, request_id: rid }, 200, rid);
     }
     if (req.method === "GET" && path === "/v1/health") {
       const s = await getSigner(env).catch(() => null);
-      return json({ ok: true, api_version: API_VERSION, chains: Object.keys(CHAINS), treasury: TREASURY, receipts: { enabled: !!s, kid: s?.kid ?? null }, claims: { enabled: !!env?.LEDGER } }, 200, rid);
+      return json({ ok: true, api_version: API_VERSION, chains: Object.keys(CHAINS), treasury: TREASURY, receipts: { enabled: !!s, kid: s?.kid ?? null }, claims: { enabled: !!env?.LEDGER }, x402: { enabled: !!x402Config(env, TREASURY) } }, 200, rid);
     }
 
     if (req.method === "POST" && path === "/v1/keys") {
@@ -229,6 +333,8 @@ const APP = {
       await ledgerFor(env, aid).billing("pending", { pending: { checkout_id: c.checkout.id, url: c.checkout.url, expires_at: c.checkout.expires_at, plan, kind: "quote" } });
       return json({ ok: true, checkout: c.checkout, request_id: rid }, 201, rid);
     }
+
+    if (x402 && path === "/v1/verify" && !req.headers.get("authorization")) return payPerCall(req, env, x402, url.origin, rid);
 
     if (path.startsWith("/v1/")) {
       const acct = await getAccount(env, req);

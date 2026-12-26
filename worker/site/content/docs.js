@@ -180,6 +180,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 400 | \`BAD_CLAIM\` | \`claim\` is not a boolean, or \`claim: true\` without \`order_id\` |
 | 400 | \`BRIDGED_TOKEN\` | the token is a bridged/pegged representation; pass \`allow_bridged: true\` to accept it |
 | 401 | \`UNAUTHORIZED\` | missing or unknown API key |
+| 400-503 | \`PAYMENT_REQUIRED\`, \`BAD_PAYMENT\`, \`PAYMENT_FAILED\`, \`PAYMENT_REUSED\`, \`PAYMENT_IN_PROGRESS\`, \`SETTLEMENT_PENDING\`, \`X402_UNAVAILABLE\`, \`X402_LIMIT_REACHED\` | \`POST /v1/verify\` without an API key: see [pay per call with x402](/docs/smart-accounts-x402#pay-per-call-with-x402) |
 | 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
 | 400 | \`BAD_URL\`, \`BAD_EVENTS\`, \`BAD_UNTIL\`, \`BAD_EXPIRES\`, \`BAD_CURSOR\` | [webhooks and watches](/docs/webhooks) input (\`BAD_CURSOR\`: \`after\` / \`Last-Event-ID\` is not an event seq) |
 | 429 | \`LIMIT_REACHED\` | \`GET /v1/stream\`: too many open streams for the plan |
@@ -190,7 +191,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 409 | \`TX_USED\` | \`/v1/credits\`: this transaction was already redeemed |
 | 409 | \`ALREADY_CLAIMED\` | \`claim: true\`: the transaction belongs to another \`order_id\` (the response includes it and its receipt) |
 | 413 | \`BODY_TOO_LARGE\` | body over 16 KB |
-| 429 | \`RATE_LIMITED\` | more than 3 keys created from one network in a day |
+| 429 | \`RATE_LIMITED\` | more than 3 keys created from one network in a day, or more than 20 unpaid x402 attempts in 10 minutes |
 | 502 | \`RPC_HTTP\`, \`RPC_ERROR\`, \`RPC_TIMEOUT\`, \`RPC_BAD_RESPONSE\` | the upstream RPC failed; retry with backoff |
 | 400-503 | \`BAD_TITLE\`, \`BAD_OPTIONS\`, \`BAD_STATE\`, \`CHECKOUTS_UNAVAILABLE\`, \`CHECKOUT_UNAVAILABLE\` and others | [hosted checkout](/docs/checkout#endpoints) |
 | 501 / 503 | \`WEBHOOKS_UNAVAILABLE\` | webhooks need the Durable Object binding and a signing key; 503: retry |
@@ -247,6 +248,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`/v1/addresses\`, \`/v1/transfers\`, \`/v1/address-settings\` | key | watch your own receiving addresses; transfers are matched to checkouts and meters: see [Address watching](/docs/address-watching) |
 | \`GET /v1/events?after=<seq>\`, \`GET /v1/stream\` | key | ordered event cursor and server-sent events stream: see [ordered events](/docs/webhooks#ordered-events-cursor-and-live-stream) |
 | \`GET /.well-known/paidonchain-keys.json\` | no | public keys (JWKS) for verifying receipts |
+| \`GET /.well-known/x402\` | no | what can be [paid per call with x402](/docs/smart-accounts-x402#pay-per-call-with-x402), and the price (404 where x402 is off) |
 
 ## Limits
 

@@ -49,7 +49,40 @@ curl -X POST https://paidonchain.dev/v1/verify/batch \\
 
 [x402](https://www.x402.org) is an HTTP 402 protocol: your server answers 402 with \`accepts: [PaymentRequirements]\`, the client signs a payment, and a **facilitator** you choose submits it on-chain and returns a settlement (\`transaction\`, \`network\`, \`payer\`).
 
-PaidOnChain is **not a facilitator**: it never submits, relays or pays gas for anything. It gives you an independent check that the settlement really happened as required.
+PaidOnChain is **not a facilitator**: it never submits, relays or pays gas for anything. There are two ways the two fit together: agents can [pay PaidOnChain per call](#pay-per-call-with-x402), and you can [check your own x402 settlements](#check-a-settlement).
+
+### Pay per call with x402
+
+\`POST /v1/verify\` can be paid per call, with no account and no API key: **0.001 USDC on Base**, x402 version 2, \`exact\` scheme. Any x402 v2 client works.
+
+1. Send the request without an \`Authorization\` header. The answer is HTTP 402 with a \`PAYMENT-REQUIRED\` header (the body repeats it).
+2. Your client signs a USDC transfer authorization and sends the same request again with \`PAYMENT-SIGNATURE\`. No gas is needed.
+3. You get the verification result, with \`billed: "x402"\`, a \`payment\` object and a \`PAYMENT-RESPONSE\` header that carries the settlement transaction.
+
+\`\`\`bash
+curl -i -X POST https://paidonchain.dev/v1/verify   # 402 with the price; /.well-known/x402 lists the same terms
+\`\`\`
+
+- **What is charged:** an answered verification, whether \`ok\` is true or false. Invalid input, RPC failures and failed settlements are not charged.
+- **Lost the answer?** Send the same request with the same \`PAYMENT-SIGNATURE\` within 24 hours. You get the stored answer and are not charged again. The same payment with a different request is refused (\`PAYMENT_REUSED\`).
+- **Not included:** \`claim: true\`, the receipt journal and everything else that needs an account. With \`order_id\` you still get a signed receipt, but it isn't chained (\`seq\` is null). Use a free API key for those.
+- **With an API key** nothing changes: the key is used and no payment is asked for. An invalid key is still 401.
+- **Limits:** 20 unpaid attempts per network in 10 minutes, and a monthly cap on paid calls. \`GET /v1/health\` reports \`x402.enabled\`; where it is \`false\`, requests without a key get 401.
+- **Who settles:** Coinbase's hosted facilitator submits the transfer, straight from the payer to PaidOnChain's address.
+
+| HTTP | Code | Meaning |
+|---|---|---|
+| 402 | \`PAYMENT_REQUIRED\` | no payment was sent |
+| 400 / 402 | \`BAD_PAYMENT\` | the payment is malformed / does not match the current price, asset or address |
+| 402 | \`PAYMENT_FAILED\` | the facilitator refused it; \`error\` says why (for example \`insufficient_funds\`) |
+| 409 | \`PAYMENT_REUSED\`, \`PAYMENT_IN_PROGRESS\` | the authorization was used for another request, or its answer has expired / it is being processed now |
+| 429 | \`RATE_LIMITED\` | too many unpaid attempts |
+| 503 | \`SETTLEMENT_PENDING\` | the payment may still settle: send the same request and payment again |
+| 503 | \`X402_UNAVAILABLE\`, \`X402_LIMIT_REACHED\` | the facilitator or payment store did not answer / the monthly cap is reached; not charged |
+
+### Check a settlement
+
+For your own x402 endpoint, \`paidonchain/x402\` gives you an independent check that the settlement really happened as required.
 
 \`\`\`js
 import { x402Requirements, x402Challenge, verifyX402Settlement } from "paidonchain/x402";
