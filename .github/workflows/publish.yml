@@ -1,0 +1,58 @@
+name: publish
+
+# Stages a release of the paidonchain package on npm. Nothing is public until a maintainer approves it
+# with 2FA under "Staged Packages" on npmjs.com.
+# Runs when package.json changes on main, on a version tag (v0.6.0), or by hand with the version typed in.
+# A version that is already on npm is skipped, so ordinary pushes to main stage nothing.
+on:
+  push:
+    branches: [main]
+    paths: ['package.json', '.github/workflows/publish.yml']
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in package.json to stage, for example 0.6.0
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    env:
+      WANTED: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      # The package has no dependencies and no lockfile, so there is nothing to install.
+      - run: npm test
+      - name: Requested version must match package.json
+        if: env.WANTED != ''
+        run: test "$(node -p "require('./package.json').version")" = "${WANTED#v}"
+      - name: npm with staged publishing
+        run: npm install -g npm@12.2.3
+      - name: Stage on npm
+        run: |
+          spec="$(node -p "const p=require('./package.json'); p.name+'@'+p.version")"
+          if [ -n "$(npm view "$spec" version 2>/dev/null)" ]; then
+            echo "::notice title=Nothing to stage::$spec is already on npm."
+            exit 0
+          fi
+          set +e
+          out="$(npm stage publish --provenance --access public 2>&1)"; code=$?
+          set -e
+          echo "$out"
+          if [ "$code" -ne 0 ]; then
+            # surface npm's own words on the run summary
+            echo "$out" | grep -i "^npm error" | head -8 | while IFS= read -r line; do echo "::error title=npm stage publish failed::$line"; done
+            exit "$code"
+          fi
+          echo "::notice title=Staged on npm::$spec is staged. It becomes public only after approval under Staged Packages on npmjs.com."
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
