@@ -50,7 +50,7 @@ export function requirements(cfg) {
   const c = CHAINS[cfg.chain];
   return { scheme: "exact", network: "eip155:" + c.id, amount: X402_PRICE_UNITS, asset: c.tokens.USDC.address, payTo: cfg.payTo, maxTimeoutSeconds: MAX_TIMEOUT_S, extra: { ...cfg.domain } };
 }
-const resource = origin => ({ url: origin + "/v1/verify", description: "Verify that a crypto transaction paid at least a given amount of a token or native coin to an address (EVM networks, Solana, Tron, Bitcoin).", mimeType: "application/json" });
+const resource = origin => ({ url: origin + "/v1/verify", description: "Verify that a crypto transaction paid at least a given amount of a token or native coin to an address (EVM networks, Solana, Tron, Bitcoin; Monero with tx_key or tx_proof).", mimeType: "application/json" });
 
 export const paymentRequired = (cfg, origin, error = "PAYMENT-SIGNATURE header is required") => ({ x402Version: 2, error, resource: resource(origin), accepts: [requirements(cfg)] });
 

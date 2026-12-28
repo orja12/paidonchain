@@ -40,6 +40,7 @@ export function checkoutSpec(b) {
     if (!o || typeof o !== "object") return { error: ["BAD_OPTIONS", "each option must be an object"] };
     const c = CHAINS[o.chain];
     if (!c) return { error: ["BAD_CHAIN", `Unsupported chain "${o.chain}"`] };
+    if (c.family === "monero") return { error: ["UNSUPPORTED", "Hosted checkout pages do not take Monero yet: the buyer has to hand over a payment proof (tx_key or tx_proof). Verify it with POST /v1/verify."] };
     if (options.some(x => x.chain === o.chain && x.token === (o.token ?? null))) return { error: ["BAD_OPTIONS", "duplicate chain/token option"] };
     let tok;
     try { tok = resolveToken(c, o.token ?? undefined, undefined, o.allow_bridged === true); toUnits(amount, tok.decimals); }

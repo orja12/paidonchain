@@ -11,7 +11,7 @@ import { ledgerFor } from "../cloud/ledger.js";
 import { limitsFor, PLANS, GRACE_DAYS, PERIOD_DAYS } from "../cloud/plans.js";
 import { billingConfig, planCheckoutSpec, PLATFORM_AID } from "../cloud/billing.js";
 import { checkoutSpec, CHECKOUT_ID } from "../cloud/checkout.js";
-import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt, buildLegacyReceipt, receiptPayload, REQUEST_DIGEST } from "./core.js";
+import { sha256, getSigner, publishedKeys, rpcFor, normTx, buildReceipt, buildLegacyReceipt, receiptPayload, REQUEST_DIGEST, moneroOptions, NO_PROOF_STORAGE } from "./core.js";
 import { UNITS as METER_UNITS, PAYER_ID } from "../cloud/meters.js";
 import { validRpcUrl } from "../cloud/addresses.js";
 import { parseRates, EXPORT_FORMATS } from "../cloud/reconcile.js";
@@ -144,6 +144,8 @@ async function payPerCall(req, env, cfg, origin, rid) {
   if (b.request_digest != null && !(typeof b.request_digest === "string" && REQUEST_DIGEST.test(b.request_digest))) return err("BAD_REQUEST_DIGEST", "request_digest must be 64 lowercase hex characters (not charged)", 400, rid);
   if (b.claim != null && b.claim !== false) return err("BAD_CLAIM", "claim needs an account: use an API key from POST /v1/keys (not charged)", 400, rid);
   if (b.receipt_version != null && b.receipt_version !== 2) return err("BAD_RECEIPT_VERSION", "Pay-per-call receipts are version 2 (not charged)", 400, rid);
+  const xmr = moneroOptions(chain, b);
+  if (xmr.error) return err(xmr.error[0], xmr.error[1] + " (not charged)", 400, rid);
 
   const gate = ledgerFor(env, X402_ACCOUNT), ip = await sha256(req.headers.get("cf-connecting-ip") || "unknown"), id = pay.id, cap = cfg.monthlyCap;
   const down = () => err("X402_UNAVAILABLE", "Payments are temporarily unavailable; not charged. Retry, or use an API key.", 503, rid);
@@ -196,7 +198,7 @@ async function payPerCall(req, env, cfg, origin, rid) {
     const r = await within(verifyPayment({
       chain, tx: b.tx, to: b.to, minAmount, token: b.token ?? undefined, decimals: b.decimals ?? undefined, allowBridged: b.allow_bridged === true,
       minConfirmations: minConf == null ? undefined : Math.min(Math.max(Number(minConf), CHAINS[chain].family === "solana" ? 0 : 1), 64),
-      finality: b.finality ?? undefined, rpc: rpcFor(env, chain), details: orderId != null,
+      finality: b.finality ?? undefined, rpc: rpcFor(env, chain), details: orderId != null, ...xmr.options,
     }), 30_000);
     result = { ...r };
     if (orderId != null) {   // signed, but not chained: there is no account journal to chain it in
@@ -508,6 +510,8 @@ const APP = {
         if (minConf != null && !Number.isInteger(Number(minConf))) return err("BAD_CONFIRMATIONS", "min_confirmations must be an integer (not billed)", 400, rid);
         if (b.receipt_version != null && ![1, 2].includes(b.receipt_version)) return err("BAD_RECEIPT_VERSION", "receipt_version must be 1 or 2 (not billed)", 400, rid);
         if (b.request_digest != null && !(typeof b.request_digest === "string" && REQUEST_DIGEST.test(b.request_digest))) return err("BAD_REQUEST_DIGEST", "request_digest must be 64 lowercase hex characters (SHA-256 of the request; not billed)", 400, rid);
+        const xmr = moneroOptions(b.chain ?? "base", b);
+        if (xmr.error) return err(xmr.error[0], xmr.error[1] + " (not billed)", 400, rid);
         // Optional double-claim protection: one (chain, tx) per order_id, checked before billing.
         const wantClaim = b.claim === true, chain0 = b.chain ?? "base";
         let ledger = null, txKey = null;
@@ -535,7 +539,7 @@ const APP = {
           const r = await verifyPayment({
             chain, tx: b.tx, to: b.to, minAmount, token: b.token ?? undefined, decimals: b.decimals ?? undefined, allowBridged: b.allow_bridged === true,
             minConfirmations: minConf == null ? undefined : Math.min(Math.max(Number(minConf), CHAINS[chain].family === "solana" ? 0 : 1), 64),
-            finality: b.finality ?? undefined, rpc: rpcFor(env, chain), details: orderId != null,
+            finality: b.finality ?? undefined, rpc: rpcFor(env, chain), details: orderId != null, ...xmr.options,
           });
           const out = { ...r, billed: spent, request_id: rid };
           const atFinal = (b.finality ?? CHAINS[chain].finality) === "finalized";
@@ -558,7 +562,8 @@ const APP = {
             }
             out.claim = { status: c.status, claimed_at: c.claim.claimed_at, finality: c.claim.finality };
             // finality guardrail: a claim accepted before final depth is re-checked later (payment.finalized / payment.reverted)
-            if (c.status === "new" && !atFinal) {
+            // (not for Monero: a later re-check would need the payer's proof, which is never stored)
+            if (c.status === "new" && !atFinal && CHAINS[chain].family !== "monero") {
               try {
                 await ledger.finality("schedule", { spec: { chain, tx: txKey, to: String(b.to), minAmount: String(minAmount), token: b.token ?? undefined, decimals: b.decimals ?? undefined,
                   allowBridged: b.allow_bridged === true, orderId, claimed: true, issuer: url.origin }, original: r, receipt: out.receipt ?? null });
@@ -935,6 +940,7 @@ function meterSettings(b) {
   if (typeof pay_to !== "object" || Array.isArray(pay_to) || Object.keys(pay_to).length > 30) return { error: ["BAD_PAY_TO", "pay_to must be an object of chain: address (at most 30)"] };
   for (const [chain, to] of Object.entries(pay_to)) {
     if (!CHAINS[chain]) return { error: ["BAD_CHAIN", `Unsupported chain "${chain}"`] };
+    if (CHAINS[chain].family === "monero") return { error: ["UNSUPPORTED", "Meters are topped up in stablecoins; Monero is not supported here"] };
     try { paymentURI({ chain, to, token: CHAINS[chain].family === "bitcoin" ? undefined : "USDC" }); }
     catch (e) { if (e.code !== "UNSUPPORTED" && e.code !== "BAD_TOKEN") return { error: ["BAD_PAY_TO", `pay_to.${chain}: ${e.message}`] }; }
   }
@@ -973,6 +979,7 @@ async function ensureHandle(env, acct) {
 async function watchSpec(b, origin) {
   const chain = b.chain ?? "base";
   if (!CHAINS[chain]) return { error: ["BAD_CHAIN", `Unsupported chain "${chain}"`] };
+  if (CHAINS[chain].family === "monero") return { error: ["UNSUPPORTED", "Watching a Monero transaction is not supported: " + NO_PROOF_STORAGE] };
   if (typeof b.tx !== "string" || !b.tx.trim() || b.tx.length > 128) return { error: ["BAD_TX", "tx is required"] };
   const minAmount = b.min_amount ?? b.minAmount;
   if (minAmount == null || !/^\d+(\.\d+)?$/.test(String(minAmount))) return { error: ["BAD_AMOUNT", "min_amount must be a decimal string"] };

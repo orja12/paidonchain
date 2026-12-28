@@ -37,6 +37,19 @@ export function rpcFor(env, chain) {
   const own = String(env?.["RPC_" + String(chain).toUpperCase().replace(/[^A-Z0-9]/g, "_")] || "").split(",").map(s => s.trim()).filter(u => /^https:\/\//.test(u));
   return own.length ? [...own, ...CHAINS[chain].rpcs] : undefined;
 }
+/**
+ * Monero request fields -> verifyPayment options. The hosted API takes the PAYER's proof only (tx_key or
+ * tx_proof): a private view key reveals every incoming payment of a wallet, so it is refused on every chain
+ * rather than ignored, and is never read, logged or stored.
+ */
+export const NO_PROOF_STORAGE = "it would mean storing the payer's payment proof on our servers; verify it with POST /v1/verify (tx_key or tx_proof), or run the library yourself";
+export function moneroOptions(chain, b) {
+  if (b && (b.view_key != null || b.viewKey != null)) {
+    return { error: ["VIEW_KEY_NOT_ACCEPTED", "The hosted API never accepts a Monero view key: it reveals every incoming payment of the wallet. Send the payer's tx_key or tx_proof instead, or use your view key with the open-source library on your own machine (npm install paidonchain)."] };
+  }
+  if (CHAINS[chain]?.family !== "monero") return { options: {} };
+  return { options: { txKey: b.tx_key ?? b.txKey ?? undefined, txProof: b.tx_proof ?? b.txProof ?? undefined, proofMessage: b.proof_message ?? b.proofMessage ?? undefined } };
+}
 // Canonical transaction key: hex ids are case-insensitive; Solana signatures (base58) are not.
 export const normTx = (chain, tx) => CHAINS[chain]?.family === "solana" ? String(tx).trim() : String(tx).trim().toLowerCase();
 
@@ -60,6 +73,8 @@ export function receiptPayload(env, origin, { chain, tx, to, minAmount, orderId,
     block_number: Number.isSafeInteger(r.blockNumber) ? r.blockNumber : null,
     slot: Number.isSafeInteger(r.slot) ? r.slot : null,
     block_hash: r.blockHash ?? null, block_time: r.blockTime ?? null, log_index: Number.isSafeInteger(r.logIndex) ? r.logIndex : null,
+    // Monero only: what opened the payment ("tx_key" | "tx_proof"). The proof itself is never written into a receipt.
+    ...(fam === "monero" ? { proof: r.proof ?? null } : {}),
     finality: finality === "finalized" ? "finalized" : "confirmed",
     account: account ?? null, request_digest: requestDigest && REQUEST_DIGEST.test(requestDigest) ? requestDigest : null,
     checked_at: new Date().toISOString(),
