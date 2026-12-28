@@ -4,6 +4,8 @@ import { extractAudit, runAudit, demoAudit, MAX_AUDIT_BYTES } from "./audit.js";
 import { parseTxInput } from "./txlink.js";
 import { extractReceipt, parsePlaygroundParams, shareQuery, withoutSecrets, MAX_RECEIPT_BYTES } from "./pgshare.js";
 const $ = id => document.getElementById(id);
+// Chains the playground offers: every registry chain except those that need a payment proof (Monero).
+const PG_CHAINS = Object.fromEntries(Object.entries(REGISTRY).filter(([, c]) => !c.proof));
 const show = (p, kind, msg, data) => { $(p + "-dot").className = "dot " + kind; $(p + "-status").textContent = msg; $(p + "-out").textContent = data === undefined ? "" : JSON.stringify(data, null, 2); };
 
 const PLACE = { evm: ["0x… (66 characters)", "0x… your receiving address"], solana: ["transaction signature (base58)", "your wallet address (owner, not the token account)"], tron: ["64-character txid", "T… your Tron address"], bitcoin: ["64-character txid", "bc1… / 1… / 3… your address"] };
@@ -29,7 +31,7 @@ function hint(msg, kind = "") { const h = $("v-tx-hint"); h.textContent = msg; h
 
 // Smart paste: a block explorer link becomes a clean hash and selects the matching chain
 function readTxField() {
-  const r = parseTxInput($("v-tx").value, REGISTRY);
+  const r = parseTxInput($("v-tx").value, PG_CHAINS);
   if (r.kind === "link") {
     $("v-tx").value = r.tx;
     if ($("v-chain").value !== r.chain) { $("v-chain").value = r.chain; syncChain(); refreshSets(); }

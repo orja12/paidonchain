@@ -111,6 +111,14 @@ export const REGISTRY = {
   bitcoin: { family: "bitcoin", name: "Bitcoin", native: { symbol: "BTC", decimals: 8 }, confirmations: 2, defaultToken: "native", finalityNote: "Probabilistic; 2 confirmations by default, 6 for large amounts.",
     rpcs: ["https://mempool.space/api", "https://blockstream.info/api"], explorer: "https://mempool.space/tx/",
     tokens: {} },
+  // Monero hides amounts, recipients and senders, so the chain alone cannot answer "was this address paid?".
+  // Every check needs exactly one of `proof`: the payer's transaction key or OutProofV2 string, or the
+  // recipient's private view key (library / self-host only; the hosted API refuses view keys). See src/monero.js.
+  monero: { family: "monero", name: "Monero", network: "mainnet", native: { symbol: "XMR", decimals: 12 }, confirmations: 10, defaultToken: "native",
+    proof: ["txKey", "txProof", "viewKey"],
+    finalityNote: "Probabilistic; 10 confirmations (about 20 minutes) by default, the depth at which Monero itself lets outputs be spent.",
+    rpcs: ["https://xmr-node.cakewallet.com:18081", "https://node.sethforprivacy.com"], explorer: "https://xmrchain.net/tx/",
+    tokens: {} },
 
   // ---------- Testnets (sandbox) ----------
   "ethereum-sepolia": { family: "evm", id: 11155111, name: "Ethereum Sepolia", testnet: true, native: { symbol: "ETH", decimals: 18 }, confirmations: 3,

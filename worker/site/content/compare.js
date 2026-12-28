@@ -5,7 +5,7 @@ const ours = {
   model: "Verification API + open-source library; funds go straight to your wallet",
   custody: "Never custodial",
   pricing: "Library and self-hosted Worker: free (MIT). Hosted: 100 free checks/month, then 0.001 USDC per check. Paid plans: Pro $29/month, Business from $149/month (quote), flat prices with included caps. Never a percentage of payment volume.",
-  chains: "24 EVM networks, Solana, Tron, Bitcoin",
+  chains: "24 EVM networks, Solana, Tron, Bitcoin; Monero with a payment proof",
   receipts: "Ed25519-signed receipts and webhooks, verifiable offline; hosted checkout pages",
   selfHost: "Yes: one Cloudflare Worker (free plan works)",
   signup: "No sign-up to use the library; hosted API keys are instant",

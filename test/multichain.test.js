@@ -22,7 +22,7 @@ const tronAddr = hex20 => { const p = Buffer.from("41" + hex20, "hex"); return b
 test("registry integrity: ids, addresses, decimals, kinds, RPCs", () => {
   const ids = new Set();
   for (const [k, c] of Object.entries(REGISTRY)) {
-    assert.ok(["evm", "solana", "tron", "bitcoin"].includes(c.family), k);
+    assert.ok(["evm", "solana", "tron", "bitcoin", "monero"].includes(c.family), k);
     assert.ok(c.rpcs.length >= 1 && c.rpcs.every(u => /^https:\/\//.test(u)), k + " rpcs");
     assert.ok(/^https:\/\//.test(c.explorer), k + " explorer");
     if (c.family === "evm") { assert.ok(Number.isInteger(c.id) && !ids.has(c.id), k + " chain id"); ids.add(c.id); assert.ok(c.confirmations >= 1, k); }

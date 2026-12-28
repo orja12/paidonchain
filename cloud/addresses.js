@@ -48,6 +48,7 @@ export const maskRpc = u => { try { const x = new URL(u); return `${x.protocol}/
 export function addressSpec(b, { hasAccountRpc = () => false } = {}) {
   const c = CHAINS[b.chain];
   if (!c) return { error: ["BAD_CHAIN", `Unsupported chain "${b.chain}"`] };
+  if (c.family === "monero") return { error: ["UNSUPPORTED", "Monero addresses cannot be watched: incoming payments are only visible with the wallet's private view key, which the hosted service never accepts. Verify each payment with the payer's tx_key or tx_proof instead."] };
   const address = typeof b.address === "string" ? b.address.trim() : "";
   if (!validAddress(c, address)) return { error: ["BAD_TO", `address is not a valid ${c.name} address`] };
   let tokens = b.tokens == null ? defaultTokens(c) : b.tokens;

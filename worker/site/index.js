@@ -49,7 +49,7 @@ const strip = h => String(h).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").repl
 const HOME_LD = {
   "@context": "https://schema.org", "@type": "SoftwareApplication", name: "PaidOnChain", url: ORIGIN_LD + "/",
   applicationCategory: "DeveloperApplication", operatingSystem: "Any (Node.js 20+, Cloudflare Workers, Deno, Bun, browsers)",
-  description: "Verify crypto payments in one call — stablecoins, native coins, any token, 27 networks. Non-custodial, with Ed25519-signed receipts.",
+  description: "Verify crypto payments in one call — stablecoins, native coins, any token, 28 networks. Non-custodial, with Ed25519-signed receipts.",
   softwareVersion: VERSION, license: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "MIT library and self-hosting are free; the hosted API includes 100 free verifications per month." },
   sameAs: ["https://github.com/orja12/paidonchain", "https://www.npmjs.com/package/paidonchain"],
@@ -58,7 +58,7 @@ const faqLd = () => ({ "@context": "https://schema.org", "@type": "FAQPage", mai
 
 export function route(path, ctx) {
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
-  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify crypto payments on 27 networks", desc: "Verify crypto payments — stablecoins, native coins, any token — on 27 networks including Ethereum, Base, Solana, Tron and Bitcoin. Open-source library, hosted API, Ed25519-signed receipts. Non-custodial, flat pricing.", path, body: home(), jsonld: HOME_LD }) };
+  if (path === "/") return { status: 200, html: layout({ title: "PaidOnChain: verify crypto payments on 28 networks", desc: "Verify crypto payments — stablecoins, native coins, any token — on 28 networks including Ethereum, Base, Solana, Tron, Bitcoin and Monero. Open-source library, hosted API, Ed25519-signed receipts. Non-custodial, flat pricing.", path, body: home(), jsonld: HOME_LD }) };
   if (path === "/playground") return { status: 200, html: layout({ title: "Playground", desc: "Verify a real crypto payment on any supported chain in your browser, and check signed receipts offline with Web Crypto.", path, body: playground() }) };
   if (path === "/docs") return { status: 200, html: docPage(path, "Documentation", "PaidOnChain documentation: quickstart, API reference, signed receipts, self-hosting, security and recipes.", docsIndex()) };
   const d = DOC_MAP.get(path);
@@ -69,7 +69,7 @@ export function route(path, ctx) {
   if (path === "/account") return { status: 200, html: layout({ title: "Account", desc: "Your PaidOnChain account: plan, usage, API key rotation and account deletion.", path, body: accountPage(), noindex: true }) };
   if (path === "/checkout/builder") return { status: 200, html: layout({ title: "Checkout builder", desc: "Create a hosted, non-custodial stablecoin checkout: payment link, QR code and embeddable button, with signed webhooks and receipts.", path, body: builderPage() }) };
   if (path === "/status") return { status: 200, html: layout({ title: "Status", desc: "Live status of the PaidOnChain API, receipt signing, claims ledger and every public RPC, checked from your browser.", path, body: statusPage() + `<script type="module" src="${ASSETS.status}"></script>` }) };
-  if (path === "/chains") return { status: 200, html: layout({ title: "Chain & token directory", desc: "Every network, stablecoin, native coin and token PaidOnChain verifies: EVM chains, Solana, Tron and Bitcoin, with contract addresses and live RPC health.", path, body: chainsDirectory() + `<script type="module" src="${ASSETS.chains}"></script>` }) };
+  if (path === "/chains") return { status: 200, html: layout({ title: "Chain & token directory", desc: "Every network, stablecoin, native coin and token PaidOnChain verifies: EVM chains, Solana, Tron, Bitcoin and Monero, with contract addresses and live RPC health.", path, body: chainsDirectory() + `<script type="module" src="${ASSETS.chains}"></script>` }) };
   if (path.startsWith("/chains/")) { const p = chainLanding(path.slice(8)); if (p) return { status: 200, html: prose(path, p) }; }
   if (path === "/compare") return { status: 200, html: prose(path, compareIndex()) };
   if (path.startsWith("/compare/")) { const p = comparePage(path.slice(9)); if (p) return { status: 200, html: prose(path, p) }; }

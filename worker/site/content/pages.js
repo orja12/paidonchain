@@ -6,6 +6,7 @@ import { GITHUB, NPM, SUPPORT_EMAIL } from "../layout.js";
 import { POSTER, PIPELINE, ILLUSTRATIONS as IL } from "./art.js";
 import { ASSETS } from "../assets.js";
 import { highlight } from "../md.js";
+import { REGISTRY } from "../../../src/registry.js";
 
 const ISSUES = GITHUB + "/issues";
 // private channel: a mailto link with the subject filled in (never ask for the API key)
@@ -69,6 +70,25 @@ const FEATURES = [
   ["selfhost", "Self-host in minutes", "Deploy the same Worker to your Cloudflare account, with your own domain, signing key and RPCs. MIT licensed."],
 ];
 
+/** Supported networks and tokens for the home page, generated from the registry so it cannot drift from the code. */
+function networks() {
+  const main = Object.entries(REGISTRY).filter(([, c]) => !c.testnet);
+  const chip = ([k, c]) => `<li><a href="/chains/${k}">${esc(c.name)}</a></li>`;
+  const evm = main.filter(([, c]) => c.family === "evm"), other = main.filter(([, c]) => c.family !== "evm" && !c.proof), proof = main.filter(([, c]) => c.proof);
+  const tokens = [...new Set(main.flatMap(([, c]) => Object.entries(c.tokens).filter(([, t]) => t.kind === "native").map(([s]) => s)))];
+  const coins = [...new Set(main.filter(([, c]) => c.family !== "tron").map(([, c]) => c.native.symbol))];
+  return `<section class="band" id="networks" aria-labelledby="net-h"><div class="wrap">
+<div class="sec-head reveal"><span class="kicker">Supported networks</span><h2 id="net-h">${main.length} networks and what you can verify on each.</h2><p>This list is generated from the registry the code runs on. Contract addresses, confirmations and RPCs are in the <a href="/chains">chain directory</a>.</p></div>
+<div class="nets reveal">
+<div class="nets-row"><h3>EVM networks <span>${evm.length}</span></h3><ul class="net-list">${evm.map(chip).join("")}</ul></div>
+<div class="nets-row"><h3>Other public ledgers <span>${other.length}</span></h3><ul class="net-list">${other.map(chip).join("")}</ul></div>
+<div class="nets-row"><h3>Private ledger <span>${proof.length}</span></h3><ul class="net-list">${proof.map(chip).join("")}</ul><p class="nets-note">Monero hides amounts and recipients, so each check needs a payment proof from the payer (their transaction key), or your own view key when you run the library yourself. The hosted API never takes a view key. <a href="/docs/monero">How Monero verification works</a></p></div>
+<div class="nets-row"><h3>Tokens</h3><ul class="net-list tokens">${tokens.map(t => `<li><span class="tok native">${esc(t)}</span></li>`).join("")}${coins.map(t => `<li><span class="tok coin">${esc(t)}</span></li>`).join("")}</ul><p class="nets-note">Stablecoins from the issuer's own contract (Circle, Tether, Sky), each network's native coin, and any other token by contract address and decimals. Bridged versions are opt-in.</p></div>
+</div>
+<div class="ctas"><a class="btn" href="/chains">See every network and token</a><a class="btn ghost" href="/docs/chains">Addresses and RPCs</a></div>
+</div></section>`;
+}
+
 export function home() {
   return `<section class="hero" aria-labelledby="hero-h">
 <div class="hero-bg" aria-hidden="true"></div>
@@ -76,13 +96,13 @@ export function home() {
 ${POSTER}
 <canvas aria-label="Animated illustration: crypto transfers from many chains flow into a verifier that stamps an Ed25519 receipt" role="img"></canvas>
 <span class="hero-label" data-p="[-3.55,3.25,-1.2]"><i class="lb-b"></i>24 EVM chains</span>
-<span class="hero-label" data-p="[-3.55,-3.25,-0.9]"><i class="lb-a"></i>Solana · Tron · Bitcoin</span>
+<span class="hero-label" data-p="[-3.55,-3.25,-0.9]"><i class="lb-a"></i>Solana · Tron · Bitcoin · Monero</span>
 <span class="hero-label" data-p="[0,1.95,0]">/v1/verify</span>
 <span class="hero-label" data-p="[4.35,-1.5,0.2]">Ed25519 receipt</span>
 </div>
 <div class="hero-fade" aria-hidden="true"></div>
 <div class="wrap"><div class="copy">
-<span class="eyebrow"><span class="pill live">v${VERSION.split(".").slice(0, 2).join(".")} · MIT</span> Stablecoins · native coins · any token on 24 EVM chains, Solana, Tron &amp; Bitcoin</span>
+<span class="eyebrow"><span class="pill live">v${VERSION.split(".").slice(0, 2).join(".")} · MIT</span> Stablecoins · native coins · any token on <a href="#networks">28 networks</a>, Monero included</span>
 <h1 id="hero-h">Verify on-chain payments <span class="grad">without a heavy gateway.</span></h1>
 <p class="sub">One call tells you whether a transaction really paid your address at least the amount you asked, in USDC, USDT, EURC, DAI, the native coin or any token by contract address and decimals, with enough confirmations. Optional Ed25519-signed receipts give you a verifiable record per order. PaidOnChain never holds funds.</p>
 <div class="ctas"><a class="btn primary" href="/playground">Try the verifier <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="/docs">Read the docs</a><a class="btn ghost" href="/docs/self-hosting">Self-host</a></div>
@@ -90,6 +110,8 @@ ${POSTER}
 </div></div>
 <a class="scroll-cue" href="#how">How it works</a>
 </section>
+
+${networks()}
 
 <section class="band" id="how" aria-labelledby="how-h"><div class="wrap">
 <div class="sec-head reveal"><span class="kicker">The pipeline</span><h2 id="how-h">From transfer to fulfilled order, in four honest steps.</h2><p>Each step is something you can inspect: a public log, one HTTPS call, a signature, and a database constraint you own.</p></div>
@@ -121,6 +143,7 @@ ${FEATURES.map(([k, t, d], i) => `<article class="fcard reveal"><div class="art"
 <li>Transfers to your address in the tx are summed against your minimum</li>
 <li>Confirmation depth, and optionally L2 <code>safe</code>/<code>finalized</code> status</li>
 <li>RPC timeouts, failover and malformed responses are errors, never "paid"</li>
+<li>Monero: the payer's proof really opens the transaction, and the hidden amount matches its on-chain commitment</li>
 </ul></div>
 <div class="card reveal"><h3>Your application's job</h3><ul class="cross">
 <li>Refusing a tx that already paid another order (unique key in your DB)</li>
@@ -128,6 +151,7 @@ ${FEATURES.map(([k, t, d], i) => `<article class="fcard reveal"><div class="art"
 <li>Refunds, under- and over-payments: on-chain transfers have no chargebacks</li>
 <li>Tax, invoicing, sanctions screening and KYC where your obligations require them</li>
 <li>Trusting the RPC: use your own provider for high-value orders</li>
+<li>Monero: getting the payer's transaction key or proof, and keeping your view key on your own machine</li>
 </ul></div>
 </div>
 </div></section>
@@ -155,7 +179,7 @@ export function docsIndex() {
   return `
 # Documentation
 
-PaidOnChain verifies that an on-chain transaction paid your address at least a given amount in a stablecoin, the native coin or any token by contract address and decimals, on EVM chains, Solana, Tron or Bitcoin. Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
+PaidOnChain verifies that an on-chain transaction paid your address at least a given amount in a stablecoin, the native coin or any token by contract address and decimals, on EVM chains, Solana, Tron or Bitcoin, and on [Monero](/docs/monero) with a payment proof. Start with the quickstart, then read the idempotent fulfillment recipe before you go live.
 
 ## Start here
 
@@ -169,6 +193,7 @@ PaidOnChain verifies that an on-chain transaction paid your address at least a g
 - [Signed receipts](/docs/receipts): format, key discovery, verification, rotation
 - [Library](/docs/library): \`verifyPayment\`, \`checkVerifyReceipt\`, TypeScript types
 - [Chains & tokens](/docs/chains): issuer token contracts, RPCs, finality
+- [Monero (XMR)](/docs/monero): payment proofs, view keys and limits
 
 ## Operate
 
@@ -286,6 +311,7 @@ What we're working on, in rough order. Nothing here is a commitment or comes wit
 
 ## Now
 
+- Monero (XMR) verification with payer proofs, and view keys for self-hosting (in review)
 - Testing the Xero, QuickBooks and Fiken exports against real imports
 
 ## Next
@@ -307,6 +333,14 @@ export const CHANGELOG = `
 # Changelog
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
+
+## v0.6.0 (not on npm yet)
+
+- **Monero (XMR):** \`chain: "monero"\` verifies a payment with the payer's transaction key (\`txKey\`) or an \`OutProofV2\` payment proof (\`txProof\`, optionally bound to a message such as your order id), or with your own private view key (\`viewKey\`) when you run the library yourself. Standard addresses, subaddresses and integrated addresses. See [Monero](/docs/monero)
+- The hosted API takes \`tx_key\` or \`tx_proof\` on \`POST /v1/verify\` and refuses \`view_key\` (\`VIEW_KEY_NOT_ACCEPTED\`). Watches, address watching, hosted checkout and meters do not cover Monero and say so (\`UNSUPPORTED\`)
+- New result codes \`PROOF_MISMATCH\` and \`TIME_LOCKED\`; new errors \`PROOF_REQUIRED\`, \`BAD_TX_KEY\`, \`BAD_TX_PROOF\`, \`BAD_VIEW_KEY\`, \`UNSUPPORTED_TX\`. \`listChains()\` and \`/v1/chains\` gain a \`proof\` field (null except on Monero)
+- New exports: \`parseMoneroAddress\`; \`paymentURI\` builds \`monero:\` links
+- Home page lists every supported network and token, generated from the registry
 
 ## Hosted API (2026-12-24)
 
@@ -479,8 +513,9 @@ Hosted API and docs deployed on 2026-12-14; receipt signing enabled with key \`p
 `;
 
 export const FAQ = [
-  ["Does PaidOnChain hold or route my money?", "No. Buyers pay your address directly. PaidOnChain only reads public blockchain data and cannot move funds."],
-  ["Which tokens and chains are supported?", "USDC, USDT, EURC and DAI where the issuer deploys them natively, plus native coins, on 24 EVM networks, Solana, Tron and Bitcoin. Bridged tokens (such as Binance-Peg USDT) are supported when you opt in. See the <a href=\"/chains\">chain directory</a>. Any other ERC-20/SPL/TRC-20 token works with its address and decimals."],
+  ["Does PaidOnChain hold or route my money?", "No. Buyers pay your address directly. PaidOnChain only reads blockchain data and cannot move funds."],
+  ["Which tokens and chains are supported?", "USDC, USDT, EURC and DAI where the issuer deploys them natively, plus native coins, on 24 EVM networks, Solana, Tron and Bitcoin, and XMR on Monero with a payment proof from the payer (<a href=\"/docs/monero\">why</a>). Bridged tokens (such as Binance-Peg USDT) are supported when you opt in. See the <a href=\"/chains\">chain directory</a>. Any other ERC-20/SPL/TRC-20 token works with its address and decimals."],
+  ["How can you verify Monero if the chain is private?", "Not by reading the chain: Monero hides amounts, recipients and senders. The payer gives you the transaction key (or a payment proof) from their wallet, and PaidOnChain uses it to check that the transaction really contains an output for your address with the amount you expect. If you run the library yourself you can use your own view key instead. The hosted API refuses view keys, because a view key reveals every payment a wallet receives. See <a href=\"/docs/monero\">Monero</a>."],
   ["Can a buyer fake a payment with a token called \"USDC\"?", "No. Only transfers from the issuer's own contract or mint count (Circle, Tether, Sky). A look-alike token produces <code>NO_TRANSFER</code>, and bridged versions are refused unless you set <code>allow_bridged</code>."],
   ["Can one transaction pay for two orders?", "Not with the hosted API's <a href=\"/docs/api#double-claim-protection\">double-claim protection</a>: send <code>claim: true</code> with an <code>order_id</code>, and a transaction already used by another order returns <code>ALREADY_CLAIMED</code> with the original order and receipt. With the library alone, put a unique constraint on <code>(chain, tx)</code> in your database (see <a href=\"/docs/idempotent-order-fulfillment\">idempotent fulfillment</a>)."],
   ["What is a signed receipt for?", "It's a portable, signed record of what the verifier answered for a given order and transaction at a given time. You can store it, show it in a dispute, or pass it to another system that checks it offline. See <a href=\"/docs/receipts\">Signed receipts</a>."],

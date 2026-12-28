@@ -1,4 +1,4 @@
-// paidonchain: verify crypto payments on-chain — stablecoins, native coins, any token, 27 networks.
+// paidonchain: verify crypto payments on-chain — stablecoins, native coins, any token, 28 networks.
 // Zero dependencies. MIT.
 export { signReceipt, checkVerifyReceipt, canonicalize, receiptSigningBytes, publicJwkFrom, b64urlEncode, b64urlDecode, RECEIPT_VERSION, RECEIPT_VERSIONS, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V2, STATEMENT_DOMAIN,
   receiptHash, merkleRoot, verifyReceiptChain, signStatement, checkStatement } from "./receipts.js";
@@ -6,12 +6,14 @@ export { PaidOnChainError, toUnits, fromUnits } from "./core.js";
 export { REGISTRY, NOT_SUPPORTED } from "./registry.js";
 export { TRANSFER_TOPIC } from "./adapters.js";
 export { tronAddressToHex, tronHexToAddress } from "./base58.js";
+export { parseMoneroAddress } from "./monero.js";
 export { signWebhook, verifyWebhook, parseSignatureHeader, webhookSigningBytes, WEBHOOK_DOMAIN } from "./webhooks.js";
 export { createMockChain, resetMockChain, defaultMockChain, MOCK_CHAIN, MOCK_USDC, MOCK_FAKE_USDC } from "./mock.js";
 import { PaidOnChainError, toUnits, clampTimeout } from "./core.js";
 import { REGISTRY } from "./registry.js";
 import { isSolanaAddress, base58Decode } from "./base58.js";
 import { verifyEvm, verifySolana, verifyTron, verifyBitcoin } from "./adapters.js";
+import { verifyMonero, moneroProof, parseMoneroAddress } from "./monero.js";
 import { MOCK_CHAIN, MOCK_CHAIN_INFO, defaultMockChain } from "./mock.js";
 
 /**
@@ -37,10 +39,12 @@ function validTx(family, tx) {
   if (family === "evm") return TXH.test(s) ? s.toLowerCase() : null;
   if (family === "solana") { const b = base58Decode(s); return b && b.length === 64 ? s : null; }
   if (family === "tron" || family === "bitcoin") return HEX64.test(s) ? s.replace(/^0x/, "").toLowerCase() : null;
+  if (family === "monero") return /^[0-9a-fA-F]{64}$/.test(s) ? s.toLowerCase() : null;
   return null;
 }
-function validTo(family, to) {
+function validTo(family, to, c) {
   const s = String(to || "");
+  if (family === "monero") return !!parseMoneroAddress(s, c?.network);
   if (family === "evm") return ADDR.test(s);
   if (family === "solana") return isSolanaAddress(s);
   if (family === "tron") return TRON_ADDR.test(s);
@@ -84,8 +88,9 @@ export function resolveToken(c, token, decimals, allowBridged = false) {
  * Verify that transaction `tx` on `chain` paid at least `minAmount` of `token` to `to`.
  *
  * Resolves to { ok: true, paid, overpaid, from, senders, confirmations, blockNumber|slot, tx, chain, token }
- *         or { ok: false, code, reason, ... }   (NOT_FOUND | FAILED_TX | PENDING | NOT_FINAL | NO_TRANSFER | UNDERPAID)
- * Throws PaidOnChainError for invalid inputs (BAD_*, BRIDGED_TOKEN) or RPC failures (RPC_*); retry RPC failures.
+ *         or { ok: false, code, reason, ... }   (NOT_FOUND | FAILED_TX | PENDING | NOT_FINAL | NO_TRANSFER | UNDERPAID;
+ *                                               Monero also PROOF_MISMATCH | TIME_LOCKED)
+ * Throws PaidOnChainError for invalid inputs (BAD_*, BRIDGED_TOKEN, PROOF_REQUIRED, UNSUPPORTED_TX) or RPC failures (RPC_*); retry RPC failures.
  *
  * Options:
  *  - chain: a key of CHAINS (default "base"), or any string together with rpc + token + decimals for a custom EVM chain
@@ -94,6 +99,9 @@ export function resolveToken(c, token, decimals, allowBridged = false) {
  *  - minConfirmations: default per chain (3 on Base/Arbitrum); finality: "latest" | "safe" | "finalized"
  *  - rpc: a URL or list of URLs (failover in order); timeoutMs: per-request timeout (default 8000); fetch
  *  - details: also look up the block time on EVM chains when the RPC doesn't put it on logs (one extra call)
+ *  - Monero only (required, exactly one): txKey (the payer's transaction key), txProof (+ proofMessage; an OutProofV2
+ *    string from the payer's wallet) or viewKey (the recipient's private view key; keep it in your own process).
+ *    Monero results add proof, addressType and outputs [{ index, key, amount }]; from is always null.
  *  - chain "mock" (tests only): an in-memory chain; pass `mock: createMockChain()` or use the shared one
  *
  * Results also carry tokenAddress, decimals, blockHash, blockTime (ISO), logIndex where the chain provides them (else null).
@@ -101,6 +109,7 @@ export function resolveToken(c, token, decimals, allowBridged = false) {
 export async function verifyPayment({
   chain = "base", tx, to, minAmount, minConfirmations, finality, token, decimals, allowBridged = false,
   rpc, timeoutMs = 8000, fetch: fetchImpl = globalThis.fetch, details = false, mock,
+  txKey, txProof, proofMessage, viewKey,
 } = {}) {
   let c = CHAINS[chain];
   if (chain === MOCK_CHAIN) {   // tests only: an in-memory chain (src/mock.js); never a real payment
@@ -112,10 +121,11 @@ export async function verifyPayment({
   const fam = c.family;
   const txn = validTx(fam, tx);
   if (!txn) throw new PaidOnChainError("BAD_TX", fam === "evm" ? "tx must be 0x + 64 hex characters" : `tx is not a valid ${c.name} transaction id`);
-  if (!validTo(fam, to)) throw new PaidOnChainError("BAD_TO", fam === "evm" ? "to must be a 0x address" : `to must be a valid ${c.name} address`);
+  if (!validTo(fam, to, c)) throw new PaidOnChainError("BAD_TO", fam === "evm" ? "to must be a 0x address" : `to must be a valid ${c.name} address`);
   if (fam === "evm" && token != null && /^0x/i.test(String(token)) && !ADDR.test(String(token))) throw new PaidOnChainError("BAD_TOKEN", "token must be a 0x address");
   const fin = finality ?? c.finality ?? "latest";
   if (!FINALITY.includes(fin)) throw new PaidOnChainError("BAD_FINALITY", `finality must be one of ${FINALITY.join(", ")}`);
+  if (fam === "monero" && fin !== "latest") throw new PaidOnChainError("BAD_FINALITY", "Monero has no safe/finalized block tag; use minConfirmations (default 10)");
   const defConf = fam === "solana" ? 0 : (c.confirmations ?? 3);
   const minConf = Number(minConfirmations ?? defConf);
   if (!Number.isInteger(minConf) || minConf < (fam === "solana" ? 0 : 1) || minConf > 10000) throw new PaidOnChainError("BAD_CONFIRMATIONS", "minConfirmations must be an integer from 1 to 10000");
@@ -124,6 +134,8 @@ export async function verifyPayment({
   const tok = resolveToken(c, token, decimals, allowBridged);
   const want = toUnits(minAmount, tok.decimals);
   if (want <= 0n) throw new PaidOnChainError("BAD_AMOUNT", "minAmount must be greater than zero");
+  // Monero: the chain alone cannot answer; exactly one of txKey / txProof / viewKey opens the payment.
+  const proof = fam === "monero" ? moneroProof({ to: String(to), network: c.network, txKey, txProof, proofMessage, viewKey }) : null;
 
   const urls = rpc ? (Array.isArray(rpc) ? rpc : [rpc]) : c.rpcs;
   if (!urls.length || urls.some(u => !/^https?:\/\//.test(String(u)))) throw new PaidOnChainError("BAD_RPC", "rpc must be an http(s) URL or a list of them");
@@ -136,18 +148,19 @@ export async function verifyPayment({
   else if (fam === "solana") r = await verifySolana(args);
   else if (fam === "tron") r = await verifyTron(args);
   else if (fam === "bitcoin") r = await verifyBitcoin(args);
+  else if (fam === "monero") r = await verifyMonero({ ...args, proof });
   else throw new PaidOnChainError("BAD_CHAIN", `Unsupported chain family ${fam}`);
   return { ...r, token: tok.symbol, tokenAddress: tok.address ?? null, decimals: tok.decimals };
 }
 
 /**
- * Wallet payment link: EIP-681 for EVM chains, Solana Pay for Solana, BIP-21 for Bitcoin.
+ * Wallet payment link: EIP-681 for EVM chains, Solana Pay for Solana, BIP-21 for Bitcoin, monero: URI for Monero.
  * Tron has no widely supported URI standard; show the address and amount instead.
  */
 export function paymentURI({ chain = "base", to, amount, token, allowBridged = false }) {
   const c = CHAINS[chain];
   if (!c) throw new PaidOnChainError("BAD_CHAIN", `Unknown chain "${chain}"`);
-  if (!validTo(c.family, to)) throw new PaidOnChainError("BAD_TO", c.family === "evm" ? "to must be a 0x address" : `to must be a valid ${c.name} address`);
+  if (!validTo(c.family, to, c)) throw new PaidOnChainError("BAD_TO", c.family === "evm" ? "to must be a 0x address" : `to must be a valid ${c.name} address`);
   const tok = resolveToken(c, token, undefined, allowBridged);
   if (c.family === "evm") {
     if (!tok.address) return `ethereum:${to}@${c.id}` + (amount != null ? `?value=${toUnits(amount, tok.decimals)}` : "");
@@ -161,6 +174,7 @@ export function paymentURI({ chain = "base", to, amount, token, allowBridged = f
     return `solana:${to}` + (p.length ? "?" + p.join("&") : "");
   }
   if (c.family === "bitcoin") { if (amount != null) toUnits(amount, 8); return `bitcoin:${to}` + (amount != null ? `?amount=${amount}` : ""); }
+  if (c.family === "monero") { if (amount != null) toUnits(amount, 12); return `monero:${to}` + (amount != null ? `?tx_amount=${amount}` : ""); }
   throw new PaidOnChainError("UNSUPPORTED", `${c.name} has no standard payment URI; display the address and amount`);
 }
 
@@ -169,7 +183,7 @@ export function listChains() {
   return Object.values(CHAINS).map(c => ({
     key: c.key, name: c.name, family: c.family, chainId: c.id ?? null, testnet: !!c.testnet,
     confirmations: c.family === "solana" ? null : c.confirmations, finality: c.finality || "latest", finalityNote: c.finalityNote || null,
-    native: c.native, explorer: c.explorer,
+    native: c.native, explorer: c.explorer, proof: c.proof || null,
     tokens: Object.entries(c.tokens).map(([symbol, t]) => ({ symbol, address: t.address, decimals: t.decimals, kind: t.kind, issuer: t.issuer, note: t.note || null })),
   }));
 }

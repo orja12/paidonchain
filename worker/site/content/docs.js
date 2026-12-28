@@ -11,7 +11,7 @@ export const CORE_DOCS = [
 { path: "/docs/quickstart", title: "Quickstart", desc: "Verify a crypto payment on any major chain in one call, with the free MIT library or the hosted API.", body: `
 # Quickstart
 
-PaidOnChain answers one question: **did this transaction really pay this address at least this much?** It works for USDC, USDT, EURC, DAI, native coins and any token by contract address and decimals, on 24 EVM networks, Solana, Tron and Bitcoin, reads the chain and never touches funds. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
+PaidOnChain answers one question: **did this transaction really pay this address at least this much?** It works for USDC, USDT, EURC, DAI, native coins and any token by contract address and decimals, on 24 EVM networks, Solana, Tron and Bitcoin, reads the chain and never touches funds. [Monero](/docs/monero) is supported too, with a payment proof from the payer, because its chain hides amounts and recipients. Use the free library, or the hosted API if you don't want to run RPC calls yourself.
 
 ## 1. Library (free, MIT, zero dependencies)
 
@@ -23,7 +23,7 @@ npm install paidonchain
 import { verifyPayment } from "paidonchain";
 
 const r = await verifyPayment({ chain: "base", tx: "0x…", to: "0xYourAddress", minAmount: "19" });   // USDC on Base (default)
-// other chains and tokens: { chain: "ethereum", token: "USDT" }, { chain: "solana" }, { chain: "tron", token: "USDT" }, { chain: "bitcoin" }
+// other chains and tokens: { chain: "ethereum", token: "USDT" }, { chain: "solana" }, { chain: "tron", token: "USDT" }, { chain: "bitcoin" }, { chain: "monero", txKey: "…" }
 if (r.ok) fulfil(order);                 // r.paid, r.from, r.confirmations
 else console.log(r.code, r.reason);      // PENDING, NOT_FOUND, UNDERPAID, NO_TRANSFER, FAILED_TX, NOT_FINAL
 \`\`\`
@@ -81,11 +81,14 @@ Verify that a transaction paid at least \`min_amount\` of \`token\` to \`to\`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| \`chain\` | string | no | any key from [the chain directory](/chains), e.g. \`base\` (default), \`ethereum\`, \`solana\`, \`tron\`, \`bitcoin\`, \`base-sepolia\` |
-| \`token\` | string | no | \`USDC\` (default; BTC on Bitcoin), \`USDT\`, \`EURC\`, \`DAI\`, \`native\`, or a contract/mint address |
+| \`chain\` | string | no | any key from [the chain directory](/chains), e.g. \`base\` (default), \`ethereum\`, \`solana\`, \`tron\`, \`bitcoin\`, \`monero\`, \`base-sepolia\` |
+| \`token\` | string | no | \`USDC\` (default; BTC on Bitcoin, XMR on Monero), \`USDT\`, \`EURC\`, \`DAI\`, \`native\`, or a contract/mint address |
 | \`allow_bridged\` | boolean | no | accept bridged/pegged tokens (e.g. Binance-Peg USDT, USDC.e). Default \`false\` |
 | \`decimals\` | integer | no | required only for custom token addresses |
-| \`tx\` | string | yes | transaction hash (EVM: \`0x\` + 64 hex), Solana signature, or Tron/Bitcoin txid |
+| \`tx\` | string | yes | transaction hash (EVM: \`0x\` + 64 hex), Solana signature, or Tron/Bitcoin/Monero txid |
+| \`tx_key\` | string | Monero | the payer's transaction key (64 hex characters, or a multiple of 64). Monero needs \`tx_key\` or \`tx_proof\`; see [Monero](/docs/monero) |
+| \`tx_proof\` | string | Monero | instead of \`tx_key\`: an \`OutProofV2…\` string from the payer's wallet, with \`proof_message\` if it was made with a message |
+| \`view_key\` | - | never | refused with \`VIEW_KEY_NOT_ACCEPTED\`: the hosted API does not take Monero view keys |
 | \`to\` | string | yes | your receiving address |
 | \`min_amount\` | string | yes | decimal amount in the token's units, up to its decimals, e.g. \`"19.5"\` (\`minAmount\` also accepted) |
 | \`min_confirmations\` | integer | no | default per chain (3 on Base/Arbitrum, 12 on Ethereum; see [chains](/docs/chains)); values outside 1-64 are clamped |
@@ -123,6 +126,8 @@ When \`ok\` is \`false\`, \`code\` and \`reason\` explain why:
 | \`NOT_FOUND\` | no receipt for this tx on this chain (yet) | retry in a few seconds; check the chain |
 | \`PENDING\` | fewer confirmations than requested | retry later |
 | \`NOT_FINAL\` | block not yet \`safe\`/\`finalized\` (only with \`finality\`) | retry later |
+| \`PROOF_MISMATCH\` | Monero: the key or proof does not belong to this transaction, address and message | ask the payer for the right one |
+| \`TIME_LOCKED\` | Monero: the transaction sets \`unlock_time\`, so you could not spend it yet | do not fulfil |
 | \`FAILED_TX\` | the transaction reverted | not a payment |
 | \`NO_TRANSFER\` | no transfer of the requested token (from its issuer's contract) to \`to\` in this tx | not a payment to you (fake tokens land here) |
 | \`UNDERPAID\` | transfers to \`to\` sum to less than \`min_amount\`; \`paid\` shows the amount | ask for the difference or refund manually |
@@ -179,6 +184,10 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | 400 | \`BAD_TX\`, \`BAD_TO\`, \`BAD_AMOUNT\`, \`BAD_CHAIN\`, \`BAD_TOKEN\`, \`BAD_DECIMALS\`, \`BAD_FINALITY\`, \`BAD_CONFIRMATIONS\`, \`BAD_ORDER_ID\`, \`UNSUPPORTED\` | invalid field |
 | 400 | \`BAD_CLAIM\` | \`claim\` is not a boolean, or \`claim: true\` without \`order_id\` |
 | 400 | \`BRIDGED_TOKEN\` | the token is a bridged/pegged representation; pass \`allow_bridged: true\` to accept it |
+| 400 | \`PROOF_REQUIRED\` | Monero: send exactly one of \`tx_key\` or \`tx_proof\` |
+| 400 | \`BAD_TX_KEY\`, \`BAD_TX_PROOF\` | Monero: the key or proof is malformed |
+| 400 | \`VIEW_KEY_NOT_ACCEPTED\` | the request contained a Monero view key; the hosted API never accepts one |
+| 400 | \`UNSUPPORTED_TX\` | Monero: a transaction format the verifier does not know; neither accepted nor rejected |
 | 401 | \`UNAUTHORIZED\` | missing or unknown API key |
 | 400-503 | \`PAYMENT_REQUIRED\`, \`BAD_PAYMENT\`, \`PAYMENT_FAILED\`, \`PAYMENT_REUSED\`, \`PAYMENT_IN_PROGRESS\`, \`SETTLEMENT_PENDING\`, \`X402_UNAVAILABLE\`, \`X402_LIMIT_REACHED\` | \`POST /v1/verify\` without an API key: see [pay per call with x402](/docs/smart-accounts-x402#pay-per-call-with-x402) |
 | 402 | \`QUOTA_EXCEEDED\` | free allowance used and no credits left |
@@ -228,7 +237,7 @@ Errors have the shape \`{ "ok": false, "code": "…", "error": "…", "request_i
 | \`DELETE /v1/account\` | key | \`{ "confirm": "DELETE" }\`: delete everything the account stored (claims, watches, events, webhooks, checkouts, usage, plan) and the key. Stops plan renewals first. Irreversible; unused credits are lost |
 | \`POST /v1/keys/rotate\` | key | replace your key; the old one stops working within about a minute, and usage, claims, webhooks and checkouts stay with the account |
 | \`POST /v1/credits\` | key | redeem a USDC payment to the treasury for credits (see [Pricing](/pricing)) |
-| \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin) |
+| \`GET /v1/payment-uri?to=…&amount=…&chain=…&token=…\` | key | wallet link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin), \`monero:\` URI |
 | \`POST /v1/meter-settings\` | key | where payers top up: \`pay_to\` per chain, \`tokens\`, \`min_topup\` ([prepaid meters](/docs/agents-pay-per-request#prepaid-meters)) |
 | \`POST /v1/meters/{payer}/topups\` | key | verify a stablecoin transfer to you and credit it to the payer (one verification; claims the tx) |
 | \`POST /v1/meters/{payer}/debit\` | key | debit \`amount\` with an \`idempotency_key\`; 402 \`INSUFFICIENT_BALANCE\` with top-up options |

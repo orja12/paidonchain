@@ -152,7 +152,7 @@ The flow on this page works differently: the client **broadcasts the transfer it
 | What the client sends | Signed authorization (\`PAYMENT-SIGNATURE\`) | Hash of a transfer it already made (\`x-payment\`) |
 | Who puts it on-chain | Facilitator (settle step) | The payer's own wallet or exchange |
 | Payer needs gas | No, on schemes such as EIP-3009 | Yes, as for any transfer |
-| Tokens and chains | Those the scheme and facilitator support | Any supported chain: 24 EVM networks, Solana, Tron, Bitcoin; USDC, USDT, EURC, DAI, native coins |
+| Tokens and chains | Those the scheme and facilitator support | Any supported chain: 24 EVM networks, Solana, Tron, Bitcoin, Monero (with a payment proof); USDC, USDT, EURC, DAI, native coins |
 | Latency | Settlement within the request | Waits for the confirmations you choose (\`PENDING\` until then) |
 | Proof you keep | \`PAYMENT-RESPONSE\` settlement details | Ed25519-signed receipt, verifiable offline; \`claim: true\` makes each tx pay once |
 

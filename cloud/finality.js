@@ -30,6 +30,7 @@ const iso = ms => (ms == null ? null : new Date(ms).toISOString());
 export function finalityPlan(chain) {
   const c = CHAINS[chain];
   if (!c) return null;
+  if (c.family === "monero") return null;   // a re-check needs the payer's proof, which is never stored
   if (c.family === "bitcoin") return { finality: "latest", minConfirmations: 6, firstS: 3600, everyS: 600 };
   if (c.family === "solana") return { finality: "finalized", firstS: 30, everyS: 30 };
   if (c.family === "tron") return { finality: "finalized", firstS: 90, everyS: 60 };
