@@ -4,6 +4,12 @@ export async function probe(family, url) {
   try {
     let r;
     if (family === "evm" || family === "solana") r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: family === "evm" ? "eth_blockNumber" : "getSlot", params: [] }), signal: ctrl.signal });
+    else if (family === "monero") {
+      // Monero nodes rarely send CORS headers, so this is a reachability check only: the request is sent
+      // without reading the answer (an opaque response). A resolved fetch means the node answered.
+      await fetch(url + "/get_height", { method: "POST", mode: "no-cors", body: "{}", signal: ctrl.signal });
+      return { ok: true, ms: Math.round(performance.now() - t0) };
+    }
     else if (family === "tron") r = await fetch(url + "/wallet/getnowblock", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: ctrl.signal });
     else r = await fetch(url + "/blocks/tip/height", { signal: ctrl.signal });
     if (!r.ok) return { ok: false };

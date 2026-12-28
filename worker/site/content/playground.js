@@ -7,6 +7,7 @@ const FAMILY = { evm: "EVM", solana: "Solana", tron: "Tron", bitcoin: "Bitcoin" 
 function chainOptions() {
   const groups = {};
   for (const [k, c] of Object.entries(REGISTRY)) {
+    if (c.proof) continue;   // Monero needs the payer's proof; it is verified with the library or API, not in the playground
     const g = c.testnet ? "Testnets" : FAMILY[c.family];
     (groups[g] ||= []).push(`<option value="${k}"${k === "base" ? " selected" : ""}>${c.name}</option>`);
   }
@@ -23,7 +24,7 @@ export function playground() {
 <div class="pg">
 <section class="panel" aria-labelledby="v-h">
 <h2 id="v-h"><span class="num">1</span>Verify a payment</h2>
-<p class="hint">Paste a transaction hash or a block explorer link, add the address that should have been paid and the amount, then press Verify. No transaction handy? Load a recent real one.</p>
+<p class="hint">Paste a transaction hash or a block explorer link, add the address that should have been paid and the amount, then press Verify. No transaction handy? Load a recent real one. Monero is not in this list: its payments need a proof from the payer (<a href="/docs/monero">how to verify Monero</a>).</p>
 <form class="f" id="vf" novalidate>
 <div class="row2">
 <label><span>Chain</span><select name="chain" id="v-chain">${chainOptions()}</select></label>

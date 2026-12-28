@@ -33,6 +33,7 @@ curl -X POST https://paidonchain.dev/v1/addresses \\
 | Solana | signatures of your token accounts for each mint | signatures of the owner address |
 | Tron | TronGrid TRC-20 history of the address | TronGrid TRX transfers |
 | Bitcoin | none | Esplora transaction list of the address |
+| Monero | not supported | not supported: incoming payments are only visible with the wallet's view key, which the hosted API never accepts ([Monero](/docs/monero)) |
 
 - Scan cadence: Free every 2 minutes, Pro every 30 seconds, Business every 15 seconds. Each candidate is verified when it has the chain's default confirmations; until then it stays \`pending\` and is retried with back-off (for up to 24 hours).
 - If an RPC refuses a block range, the range is halved and the scan resumes from the same block: nothing is skipped. Errors are shown as \`last_error\` on the address.

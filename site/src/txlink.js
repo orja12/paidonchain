@@ -42,6 +42,7 @@ const SHAPE = {
   evm: /^0x[0-9a-fA-F]{64}$/,
   tron: /^(0x)?[0-9a-fA-F]{64}$/,
   bitcoin: /^[0-9a-fA-F]{64}$/,
+  monero: /^[0-9a-fA-F]{64}$/,
   solana: /^[1-9A-HJ-NP-Za-km-z]{64,90}$/,
 };
 

@@ -16,7 +16,7 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
     info: {
       title: "PaidOnChain API",
       version: API_VERSION,
-      summary: "Verify stablecoin payments on EVM chains, Solana, Tron and Bitcoin, with optional Ed25519-signed receipts and double-claim protection.",
+      summary: "Verify crypto payments on EVM chains, Solana, Tron, Bitcoin and Monero, with optional Ed25519-signed receipts and double-claim protection.",
       description: `Non-custodial: buyers pay your address directly; the API only reads public chain data. ${FREE_PER_MONTH} free verifications per key per month, then ${1 / CHECKS_PER_USDC} USDC per verification from prepaid credits. Invalid requests and RPC failures are never billed. Docs: ${origin}/docs/api`,
       license: { name: "MIT (library and core API); AGPL-3.0-only (managed features in cloud/)", url: "https://github.com/orja12/paidonchain/blob/main/LICENSING.md" },
     },
@@ -149,7 +149,7 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
       "/pay/{id}/data": { get: { tags: ["Checkout"], operationId: "publicCheckout", summary: "Public checkout data shown on the payment page", security: [], parameters: [CHK], responses: { 200: resp("Public checkout", { type: "object" }), ...errors(404) } } },
       "/pay/{id}/submit": { post: { tags: ["Checkout"], operationId: "submitPayment", summary: "Buyer submits a transaction for a payment option", security: [], parameters: [CHK], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["option", "tx"], properties: { option: { type: "integer" }, tx: { type: "string" } } } } } }, responses: { 200: resp("Submitted", { type: "object" }), ...errors(400, 402, 404, 409, 429) } } },
       "/v1/payment-uri": { get: {
-        tags: ["Verification"], operationId: "paymentUri", summary: "Wallet payment link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin)",
+        tags: ["Verification"], operationId: "paymentUri", summary: "Wallet payment link: EIP-681 (EVM), Solana Pay, BIP-21 (Bitcoin), monero: URI",
         parameters: [
           { name: "to", in: "query", required: true, schema: { type: "string" } },
           { name: "amount", in: "query", schema: { type: "string" } },
@@ -185,7 +185,7 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
           type: "object", required: ["tx", "to", "min_amount"],
           properties: {
             chain: { $ref: "#/components/schemas/Chain" },
-            token: { type: "string", description: "USDC (default; BTC on Bitcoin), USDT, EURC, DAI, native, or a contract/mint address" },
+            token: { type: "string", description: "USDC (default; BTC on Bitcoin, XMR on Monero), USDT, EURC, DAI, native, or a contract/mint address" },
             allow_bridged: { type: "boolean", default: false },
             decimals: { type: "integer", description: "Required for custom token addresses" },
             tx: { type: "string" }, to: { type: "string" },
@@ -196,12 +196,15 @@ export function openapi({ origin, API_VERSION, FREE_PER_MONTH, CHECKS_PER_USDC, 
             claim: { type: "boolean", description: "Reserve (chain, tx) for order_id. Requires order_id." },
             request_digest: { type: "string", pattern: "^[0-9a-f]{64}$", description: "SHA-256 (hex) of the request this payment buys; written into the receipt" },
             receipt_version: { type: "integer", enum: [1, 2], default: 2, description: "1: the unchained version 1 receipt, for clients on paidonchain 0.4.0 or older" },
+            tx_key: { type: "string", description: "Monero only: the payer's transaction key (64 hex characters, or a multiple of 64). Monero needs exactly one of tx_key or tx_proof." },
+            tx_proof: { type: "string", description: "Monero only: an OutProofV2 string from the payer's wallet, instead of tx_key" },
+            proof_message: { type: "string", maxLength: 1024, description: "Monero only: the message the tx_proof was made with, e.g. the order id" },
           },
         },
         VerifyResult: {
           type: "object", required: ["ok", "tx", "chain"],
           properties: {
-            ok: { type: "boolean" }, code: { type: "string", enum: ["NOT_FOUND", "PENDING", "NOT_FINAL", "FAILED_TX", "NO_TRANSFER", "UNDERPAID"] }, reason: { type: "string" },
+            ok: { type: "boolean" }, code: { type: "string", enum: ["NOT_FOUND", "PENDING", "NOT_FINAL", "FAILED_TX", "NO_TRANSFER", "UNDERPAID", "PROOF_MISMATCH", "TIME_LOCKED"] }, reason: { type: "string" },
             paid: { type: "string" }, overpaid: { type: "boolean" }, from: { type: ["string", "null"] }, senders: { type: "array", items: { type: "string" } },
             confirmations: { type: ["integer", "null"] }, blockNumber: { type: "integer" }, slot: { type: "integer" }, tx: { type: "string" }, chain: { type: "string" }, token: { type: "string" },
             billed: { type: "string", enum: ["free", "credit", "none"] }, order_id: { type: "string" },
@@ -277,11 +280,12 @@ export function llmsTxt({ origin, docs, FREE_PER_MONTH }) {
   const chains = Object.values(REGISTRY).filter(c => !c.testnet).map(c => c.name);
   return `# PaidOnChain
 
-> Verify stablecoin payments (USDC, USDT, EURC, DAI and native coins) on ${chains.length} networks, including Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain, Solana, Tron and Bitcoin, in one call. Non-custodial: buyers pay the merchant's address directly; PaidOnChain only reads public chain data. Zero-dependency MIT library on npm (\`paidonchain\`), plus a hosted API with ${FREE_PER_MONTH} free verifications per month, Ed25519-signed receipts and double-claim protection.
+> Verify stablecoin payments (USDC, USDT, EURC, DAI and native coins) on ${chains.length} networks, including Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain, Solana, Tron, Bitcoin and Monero, in one call. Non-custodial: buyers pay the merchant's address directly; PaidOnChain only reads chain data. Zero-dependency MIT library on npm (\`paidonchain\`), plus a hosted API with ${FREE_PER_MONTH} free verifications per month, Ed25519-signed receipts and double-claim protection.
 
 Key facts:
 - Only transfers from the issuer's own contract or mint count; look-alike tokens are ignored. Bridged tokens are rejected unless \`allow_bridged\` is set.
 - Results: \`ok: true\` with \`paid\`, or \`ok: false\` with \`code\` (NOT_FOUND, PENDING, NOT_FINAL, FAILED_TX, NO_TRANSFER, UNDERPAID). RPC problems are errors, never a payment verdict.
+- Monero (chain \`monero\`) hides amounts and recipients, so each check also needs the payer's \`tx_key\` or \`tx_proof\`. The hosted API refuses a view key (VIEW_KEY_NOT_ACCEPTED); view-key verification is for the library on your own machine: ${origin}/docs/monero
 - \`claim: true\` with \`order_id\` makes a transaction usable by one order only (HTTP 409 ALREADY_CLAIMED otherwise).
 - Pay-per-request APIs and AI agents: an HTTP 402 pattern with instant API keys (POST /v1/keys, no sign-up) and offline-verifiable receipts: ${origin}/docs/agents-pay-per-request
 - Agents can pay per call without an account: POST /v1/verify over x402 v2, 0.001 USDC on Base (terms: ${origin}/.well-known/x402): ${origin}/docs/smart-accounts-x402#pay-per-call-with-x402

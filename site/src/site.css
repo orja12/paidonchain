@@ -394,9 +394,10 @@ td code{overflow-wrap:normal}
 .legend{color:var(--mut);font-size:13.5px;margin:0 0 18px}
 .chain-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
 .chain-card{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:16px 18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.chain-card[hidden]{display:none}
 .chain-card header{display:flex;align-items:center;gap:10px}
 .chain-card h3{margin:0;font-size:16.5px;flex:1}.chain-card h3 a{color:var(--ink);text-decoration:none}.chain-card h3 a:hover{color:var(--acc)}
-.dotc{width:10px;height:10px;border-radius:3px;flex:none;background:var(--base)}.dotc.fam-solana{background:#9b6bff}.dotc.fam-tron{background:#e0453a}.dotc.fam-bitcoin{background:#f2a33a}
+.dotc{width:10px;height:10px;border-radius:3px;flex:none;background:var(--base)}.dotc.fam-solana{background:#9b6bff}.dotc.fam-tron{background:#e0453a}.dotc.fam-bitcoin{background:#f2a33a}.dotc.fam-monero{background:#ff6600}
 .chain-card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}
 .chain-card dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}.chain-card dd{margin:0;font-size:13.5px;font-weight:600}
 .toks{display:flex;flex-wrap:wrap;gap:6px;margin:0}
@@ -404,6 +405,15 @@ td code{overflow-wrap:normal}
 .tok.native{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 40%,var(--line));background:var(--acc-soft)}
 .tok.bridged{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--line));background:var(--warn-bg)}
 .tok.coin{color:var(--mut)}
+.tok.proof{color:var(--warn);border-style:dashed;border-color:color-mix(in srgb,var(--warn) 45%,var(--line));text-decoration:none}a.tok.proof:hover{background:var(--warn-bg)}
+.nets{display:grid;gap:14px}
+.nets-row{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow);padding:18px 20px}
+.nets-row h3{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px}.nets-row h3 span{font:600 12px/1 var(--mono);color:var(--mut);border:1px solid var(--line2);border-radius:99px;padding:3px 8px}
+.net-list{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0}
+.net-list a{display:inline-block;font-size:13.5px;font-weight:600;color:var(--ink);text-decoration:none;border:1px solid var(--line2);border-radius:8px;padding:5px 10px;transition:border-color .15s,color .15s}.net-list a:hover{color:var(--acc);border-color:var(--acc)}
+.net-list.tokens{gap:6px}
+.nets-note{margin:12px 0 0;font-size:14px;color:var(--mut);max-width:760px}
+.nets+.ctas{margin-top:22px}
 .rpc-health{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;color:var(--mut);cursor:pointer}
 .dot.warn{background:#e0a100}
 .none{color:var(--mut)}

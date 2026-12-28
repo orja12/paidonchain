@@ -3,7 +3,7 @@ import { REGISTRY, NOT_SUPPORTED } from "../../../src/registry.js";
 import { esc } from "../md.js";
 
 const API = "https://paidonchain.dev";
-const FAMILY = { evm: "EVM", solana: "Solana", tron: "Tron", bitcoin: "Bitcoin" };
+const FAMILY = { evm: "EVM", solana: "Solana", tron: "Tron", bitcoin: "Bitcoin", monero: "Monero" };
 export const CHAIN_KEYS = Object.keys(REGISTRY);
 const mainnets = () => Object.entries(REGISTRY).filter(([, c]) => !c.testnet);
 const defaultToken = c => c.defaultToken === "native" ? c.native.symbol : (c.tokens.USDC ? "USDC" : Object.keys(c.tokens)[0] || c.native.symbol);
@@ -14,14 +14,15 @@ export function chainsDoc() {
   return `
 # Chains & tokens
 
-PaidOnChain verifies payments on **${evm.length} EVM networks, Solana, Tron and Bitcoin**, plus testnets for sandbox use. This page is generated from the library's registry (\`src/registry.js\`), so it always matches the code. Browse and search it in the [chain directory](/chains).
+PaidOnChain verifies payments on **${evm.length} EVM networks, Solana, Tron, Bitcoin and Monero**, plus testnets for sandbox use. This page is generated from the library's registry (\`src/registry.js\`), so it always matches the code. Browse and search it in the [chain directory](/chains).
 
 ## How tokens are chosen
 
-- Pass \`token\` as a symbol (\`USDC\`, \`USDT\`, \`EURC\`, \`DAI\`), \`native\` for the chain's own coin, or a contract/mint address. The default is \`USDC\` (on Bitcoin, BTC).
+- Pass \`token\` as a symbol (\`USDC\`, \`USDT\`, \`EURC\`, \`DAI\`), \`native\` for the chain's own coin, or a contract/mint address. The default is \`USDC\` (on Bitcoin, BTC; on Monero, XMR).
 - **Issuer-native** tokens come from the issuer's own published list (Circle for USDC/EURC, Tether for USDT, Sky for DAI) and were checked on-chain.
 - **Bridged** tokens (e.g. Binance-Peg USDT, USDC.e, USDT0) are listed but rejected with \`BRIDGED_TOKEN\` unless you pass \`allowBridged: true\` (\`allow_bridged\` in the API). Lookalike tokens are never accepted.
 - Any other ERC-20/SPL/TRC-20 token works as a custom token with \`token\` = address and \`decimals\`.
+- **Monero is different:** amounts and recipients are hidden on-chain, so every check also needs a payment proof from the payer (\`txKey\` or \`txProof\`) or, in the library only, your own view key. See [Monero](/docs/monero).
 
 ## Summary
 
@@ -51,7 +52,7 @@ Get test USDC from Circle's faucet. Testnet checks are billed like mainnet check
 
 ## Finality
 
-Each chain has a default confirmation count (above). You can raise it with \`minConfirmations\`, or require \`finality: "safe"\` / \`"finalized"\` on chains that expose those block tags. On Solana, \`finality\` maps to the commitment level (\`finalized\` by default). On Tron, \`finalized\` means the block is solidified.
+Each chain has a default confirmation count (above). You can raise it with \`minConfirmations\`, or require \`finality: "safe"\` / \`"finalized"\` on chains that expose those block tags. On Solana, \`finality\` maps to the commitment level (\`finalized\` by default). On Tron, \`finalized\` means the block is solidified. Bitcoin and Monero have no such tag: use \`minConfirmations\`.
 
 ## Your own RPCs
 
@@ -73,7 +74,7 @@ export function chainsDirectory() {
     return `<article class="chain-card" data-family="${c.family}" data-testnet="${c.testnet ? 1 : 0}" data-search="${esc((k + " " + c.name + " " + toks.map(([s]) => s).join(" ") + " " + c.native.symbol).toLowerCase())}">
 <header><span class="dotc fam-${c.family}"></span><h3><a href="/chains/${k}">${esc(c.name)}</a></h3>${c.testnet ? '<span class="pill">Testnet</span>' : '<span class="pill live">Live</span>'}</header>
 <dl><div><dt>chain</dt><dd><code>${k}</code></dd></div><div><dt>${c.id ? "Chain id" : "Family"}</dt><dd>${c.id ?? FAMILY[c.family]}</dd></div><div><dt>Confirmations</dt><dd>${c.family === "solana" ? "finalized" : c.confirmations}</dd></div></dl>
-<p class="toks">${toks.map(([s, t]) => `<span class="tok ${t.kind}" title="${esc(t.kind === "native" ? "Issued natively by " + t.issuer : t.note || "Bridged")}">${esc(s)}</span>`).join("")}${c.family !== "tron" ? `<span class="tok coin">${esc(c.native.symbol)}</span>` : ""}</p>
+<p class="toks">${toks.map(([s, t]) => `<span class="tok ${t.kind}" title="${esc(t.kind === "native" ? "Issued natively by " + t.issuer : t.note || "Bridged")}">${esc(s)}</span>`).join("")}${c.family !== "tron" ? `<span class="tok coin">${esc(c.native.symbol)}</span>` : ""}${c.proof ? `<a class="tok proof" href="/docs/monero" title="Amounts and recipients are hidden on-chain: each check needs the payer's transaction key or proof">Payment proof required</a>` : ""}</p>
 <p class="rpc-health" data-chain="${k}" data-family="${c.family}" data-rpcs="${esc(JSON.stringify(c.rpcs))}" data-server-only="${esc(JSON.stringify(c.serverOnlyRpcs || []))}"><span class="dot"></span><span class="txt">RPC health: not checked</span></p>
 </article>`;
   }).join("\n");
@@ -85,11 +86,11 @@ export function chainsDirectory() {
 </div></section>
 <div class="wrap dir">
 <div class="dir-tools" role="search">
-<label class="sr" for="q">Search chains or tokens</label><input id="q" type="search" placeholder="Search: ethereum, USDT, solana…" autocomplete="off">
-<div class="seg" role="group" aria-label="Filter by family">${["all", "evm", "solana", "tron", "bitcoin", "testnet"].map((f, i) => `<button type="button" data-f="${f}"${i === 0 ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${f === "all" ? "All" : f === "testnet" ? "Testnets" : FAMILY[f]}</button>`).join("")}</div>
+<label class="sr" for="q">Search chains or tokens</label><input id="q" type="search" placeholder="Search: ethereum, USDT, solana, monero…" autocomplete="off">
+<div class="seg" role="group" aria-label="Filter by family">${["all", "evm", "solana", "tron", "bitcoin", "monero", "testnet"].map((f, i) => `<button type="button" data-f="${f}"${i === 0 ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${f === "all" ? "All" : f === "testnet" ? "Testnets" : FAMILY[f]}</button>`).join("")}</div>
 <button class="btn" type="button" id="check-all">Check all RPCs</button>
 </div>
-<p class="legend"><span class="tok native">Issuer-native</span> accepted by default · <span class="tok bridged">Bridged</span> needs <code>allow_bridged</code> · <span class="tok coin">Coin</span> native gas coin (<code>token: "native"</code>)</p>
+<p class="legend"><span class="tok native">Issuer-native</span> accepted by default · <span class="tok bridged">Bridged</span> needs <code>allow_bridged</code> · <span class="tok coin">Coin</span> native gas coin (<code>token: "native"</code>) · <span class="tok proof">Payment proof required</span> Monero: the payer's <code>tx_key</code> or <code>tx_proof</code> (<a href="/docs/monero">why</a>)</p>
 <div class="chain-grid" id="grid">${cards}</div>
 <p class="none" id="none" hidden>No chain matches your search.</p>
 <h2>Not supported</h2>
@@ -102,14 +103,20 @@ export function chainLanding(key) {
   const c = REGISTRY[key];
   if (!c) return null;
   const tok = defaultToken(c), toks = Object.entries(c.tokens);
-  const sample = c.family === "evm" ? { to: "0xYourAddress", tx: "0x…" } : c.family === "solana" ? { to: "YourWalletAddress", tx: "5Xy…signature" } : c.family === "tron" ? { to: "TYourAddress", tx: "082d16…txid" } : { to: "bc1qyouraddress", tx: "txid…" };
-  const amount = c.family === "bitcoin" ? "0.0015" : "19";
+  const sample = c.family === "evm" ? { to: "0xYourAddress", tx: "0x…" } : c.family === "solana" ? { to: "YourWalletAddress", tx: "5Xy…signature" } : c.family === "tron" ? { to: "TYourAddress", tx: "082d16…txid" } : c.family === "monero" ? { to: "8…YourSubaddress", tx: "txid…" } : { to: "bc1qyouraddress", tx: "txid…" };
+  const amount = c.family === "bitcoin" ? "0.0015" : c.family === "monero" ? "0.25" : "19";
+  const xmr = c.family === "monero";
   const tokArg = tok === "USDC" ? "" : `, token: "${c.defaultToken === "native" ? "native" : tok}"`;
-  return { title: `Verify ${tok} payments on ${c.name}`, desc: `Verify ${toks.map(([s]) => s).join(", ") || c.native.symbol} payments on ${c.name} with one call: canonical contracts, confirmations${c.family === "evm" ? ", finality" : ""} and signed receipts. Open source, non-custodial.`, body: `
+  const desc = xmr ? "Verify Monero (XMR) payments with the payer's transaction key or proof, or your own view key when self-hosting: amount, address, confirmations and signed receipts. Open source, non-custodial."
+    : `Verify ${toks.map(([s]) => s).join(", ") || c.native.symbol} payments on ${c.name} with one call: canonical contracts, confirmations${c.family === "evm" ? ", finality" : ""} and signed receipts. Open source, non-custodial.`;
+  return { title: `Verify ${tok} payments on ${c.name}`, desc, body: `
 # Verify ${tok} payments on ${c.name}
 
 PaidOnChain checks that a ${c.name} transaction paid your address at least the amount you expect, ${toks.length ? `in ${toks.filter(([, t]) => t.kind === "native").map(([s]) => s).join(", ") || toks.map(([s]) => s).join(", ")}` : `in ${c.native.symbol}`}, with enough confirmations. Funds go straight to your wallet.
-
+${xmr ? `
+> [!NOTE]
+> Monero hides amounts, recipients and senders, so a transaction id alone proves nothing. Each check needs a **payment proof from the payer** (their transaction key or an \`OutProofV2\` string), or, in the library on your own machine, **your private view key**. The hosted API never accepts a view key. Full details and limits: [Monero](/docs/monero).
+` : ""}
 ## At a glance
 
 | | |
@@ -118,7 +125,8 @@ PaidOnChain checks that a ${c.name} transaction paid your address at least the a
 | Family | ${FAMILY[c.family]}${c.id ? ` (chain id ${c.id})` : ""} |
 | Default confirmations | ${c.family === "solana" ? "finalized commitment" : c.confirmations} |
 | Finality | ${c.finalityNote || "-"} |
-| Explorer | ${c.explorer.replace(/\/tx\/$|\/#\/transaction\/$/, "")} |
+| Explorer | ${c.explorer.replace(/\/tx\/$|\/#\/transaction\/$/, "")}${xmr ? " (shows that a transaction exists; amounts and addresses are not visible)" : ""} |
+${xmr ? "| Needs | the payer's `txKey` or `txProof`; or your own `viewKey` (library only) |\n| Addresses | standard (4…), subaddress (8…) and integrated addresses |\n" : ""}
 ${c.testnet ? "| Network | Testnet: tokens have no value |\n" : ""}
 ${toks.length ? `## Tokens
 
@@ -132,8 +140,9 @@ ${c.family !== "tron" ? `| ${c.native.symbol} (coin) | \`token: "native"\` | ${c
 \`\`\`js
 import { verifyPayment } from "paidonchain";
 
-const r = await verifyPayment({ chain: "${key}"${tokArg}, tx: "${sample.tx}", to: "${sample.to}", minAmount: "${amount}" });
-if (r.ok) fulfil(order);   // else r.code: PENDING, NOT_FOUND, UNDERPAID, NO_TRANSFER, ...
+const r = await verifyPayment({ chain: "${key}"${xmr ? "" : tokArg}, tx: "${sample.tx}", to: "${sample.to}", minAmount: "${amount}"${xmr ? `,
+  txKey: "the payer's transaction key" });   // or txProof (+ proofMessage), or viewKey on your own machine` : " });"}
+if (r.ok) fulfil(order);   // else r.code: PENDING, NOT_FOUND, UNDERPAID, NO_TRANSFER, ${xmr ? "PROOF_MISMATCH, " : ""}...
 \`\`\`
 
 ## Hosted API
@@ -141,7 +150,7 @@ if (r.ok) fulfil(order);   // else r.code: PENDING, NOT_FOUND, UNDERPAID, NO_TRA
 \`\`\`bash
 curl -X POST ${API}/v1/verify \\
   -H "authorization: Bearer poc_…" -H "content-type: application/json" \\
-  -d '{"chain":"${key}"${tokArg ? `,"token":"${c.defaultToken === "native" ? "native" : tok}"` : ""},"tx":"${sample.tx}","to":"${sample.to}","min_amount":"${amount}","order_id":"1042"}'
+  -d '{"chain":"${key}"${tokArg && !xmr ? `,"token":"${c.defaultToken === "native" ? "native" : tok}"` : ""},"tx":"${sample.tx}","to":"${sample.to}","min_amount":"${amount}"${xmr ? `,"tx_key":"payer's transaction key"` : ""},"order_id":"1042"}'
 \`\`\`
 
 Add \`order_id\` to get an Ed25519-signed receipt ([details](/docs/receipts)).
@@ -150,6 +159,6 @@ Add \`order_id\` to get an Ed25519-signed receipt ([details](/docs/receipts)).
 
 - [Idempotent fulfillment](/docs/idempotent-order-fulfillment): make one transaction pay one order
 - [Chain directory](/chains): every supported network
-- [Playground](/playground): try a verification in your browser
+${xmr ? "- [Monero](/docs/monero): proofs, view keys, what is and is not guaranteed" : "- [Playground](/playground): try a verification in your browser"}
 ` };
 }
