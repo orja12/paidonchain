@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/paidonchain)](https://www.npmjs.com/package/paidonchain) [![orja12/paidonchain MCP server](https://glama.ai/mcp/servers/orja12/paidonchain/badges/score.svg)](https://glama.ai/mcp/servers/orja12/paidonchain)
 
-**Verify on-chain crypto payments in one call — stablecoins, native coins, any token, 27 networks — without a heavy gateway.** Zero runtime dependencies, MIT, non-custodial: buyers pay your address directly, and PaidOnChain only *reads* the chain. Optional Ed25519-signed receipts give you a verifiable record per order.
+**Verify on-chain crypto payments in one call — stablecoins, native coins, any token, 28 networks — without a heavy gateway.** Zero runtime dependencies, MIT, non-custodial: buyers pay your address directly, and PaidOnChain only *reads* the chain. Optional Ed25519-signed receipts give you a verifiable record per order.
 
 Docs, API reference and a browser playground: **https://paidonchain.dev**
 
@@ -18,6 +18,7 @@ await verifyPayment({ chain: "ethereum", token: "USDT", tx: "0x…", to: "0xYou"
 await verifyPayment({ chain: "solana", token: "USDC", tx: "5h…", to: "YourWallet…", minAmount: "19" });
 await verifyPayment({ chain: "tron", token: "USDT", tx: "082d…", to: "TYou…", minAmount: "19" });
 await verifyPayment({ chain: "bitcoin", tx: "…", to: "bc1q…", minAmount: "0.0005" });
+await verifyPayment({ chain: "monero", tx: "…", to: "8…", minAmount: "0.25", txKey: "payer's transaction key" });
 // { ok: true, paid: "19", overpaid: false, from: "0x…", senders: [...], confirmations: 7, blockNumber: … }
 // or { ok: false, code: "NOT_FOUND" | "PENDING" | "NOT_FINAL" | "FAILED_TX" | "NO_TRANSFER" | "UNDERPAID", reason }
 ```
@@ -28,9 +29,10 @@ await verifyPayment({ chain: "bitcoin", tx: "…", to: "bc1q…", minAmount: "0.
 - Only transfers of the **issuer's own contract or mint** count (Circle, Tether, Sky), so look-alike tokens are ignored. Bridged/pegged versions (Binance-Peg USDT, USDC.e, USDT0) are rejected with `BRIDGED_TOKEN` unless you pass `allowBridged: true`.
 - Transfers to your address in the tx are summed and compared against `minAmount`, with exact integer math.
 - Confirmation depth (per-chain default: 3 on Base/Arbitrum, 12 on Ethereum, 19 on Tron, 2 on Bitcoin), optional `safe` / `finalized` status (Solana commitment, Tron solidified blocks).
+- **Monero** hides amounts and recipients, so each check also needs the payer's transaction key (`txKey`) or payment proof (`txProof`), or your own view key (`viewKey`) when you run the library yourself. The hosted API never accepts a view key. The decrypted amount is checked against the on-chain commitment. [Details and limits](https://paidonchain.dev/docs/monero).
 - RPC timeouts, failover across endpoints and strict response parsing. RPC problems throw typed `RPC_*` errors and are never reported as "paid" or "unpaid".
 
-Supported: **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), **Solana**, **Tron** and **Bitcoin**, plus Ethereum/Base/Arbitrum Sepolia. Tokens: USDC, USDT, EURC, DAI and native coins where the issuer deploys them; every address is listed with its source in the [chain directory](https://paidonchain.dev/chains). Any other token works with its address and `decimals`. Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and browsers.
+Supported: **24 EVM networks** (Ethereum, Base, Arbitrum One, OP Mainnet, Polygon PoS, Avalanche, BNB Smart Chain, Celo, Linea, ZKsync Era, Unichain, World Chain, Ink, Sonic, Sei, HyperEVM, Monad, Plasma, Cronos, Kaia, XDC, X Layer, Plume, Morph), **Solana**, **Tron**, **Bitcoin** and **Monero** (with a payment proof), plus Ethereum/Base/Arbitrum Sepolia. Tokens: USDC, USDT, EURC, DAI and native coins where the issuer deploys them; every address is listed with its source in the [chain directory](https://paidonchain.dev/chains). Any other token works with its address and `decimals`. Runs on Node 20+ (Node 18 for EVM-only use without receipts), Cloudflare Workers, Deno, Bun and browsers.
 
 ## Hosted API
 

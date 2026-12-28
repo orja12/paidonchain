@@ -50,6 +50,7 @@ export function createPaywall(options = {}) {
   if (typeof apiKey !== "string" || !apiKey) throw new Error("paywall: apiKey is required (keep it on the server)");
   if (!DECIMAL.test(String(price ?? ""))) throw new Error("paywall: price must be a decimal string, e.g. \"0.01\"");
   if (!["auto", "meter", "transfer"].includes(mode)) throw new Error("paywall: mode must be auto, meter or transfer");
+  if (mode !== "meter" && chain === "monero") throw new Error("paywall: Monero transfers need a payment proof and are not supported here; verify them with verifyPayment({ chain: \"monero\", txKey })");
   if (mode !== "meter" && !to) throw new Error("paywall: `to` (your receiving address) is required for transfers; or use mode \"meter\"");
   const accepts = [];
   if (mode !== "transfer") accepts.push({ kind: "meter", header: "x-spend-token", unit, price: String(price) });

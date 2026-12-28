@@ -4,9 +4,11 @@
 export type ChainName =
   | "ethereum" | "base" | "arbitrum" | "optimism" | "polygon" | "avalanche" | "bnb" | "celo" | "linea" | "zksync"
   | "unichain" | "worldchain" | "ink" | "sonic" | "sei" | "hyperevm" | "monad" | "plasma" | "cronos" | "kaia"
-  | "xdc" | "xlayer" | "plume" | "morph" | "solana" | "tron" | "bitcoin"
+  | "xdc" | "xlayer" | "plume" | "morph" | "solana" | "tron" | "bitcoin" | "monero"
   | "ethereum-sepolia" | "base-sepolia" | "arbitrum-sepolia";
-export type ChainFamily = "evm" | "solana" | "tron" | "bitcoin";
+export type ChainFamily = "evm" | "solana" | "tron" | "bitcoin" | "monero";
+/** What can open a Monero payment for verification. */
+export type MoneroProofOption = "txKey" | "txProof" | "viewKey";
 export type Finality = "latest" | "safe" | "finalized";
 export type TokenKind = "native" | "bridged";
 
@@ -18,6 +20,10 @@ export interface RegistryChain {
   rpcs: string[]; explorer: string; tokens: Record<string, TokenInfo>;
   /** Endpoints that refuse browser origins; used as server-side fallbacks only. */
   serverOnlyRpcs?: string[];
+  /** Monero: "mainnet" | "stagenet" | "testnet" (selects the address prefixes). */
+  network?: string;
+  /** Set on chains where the ledger alone cannot answer (Monero): exactly one of these options is required. */
+  proof?: MoneroProofOption[];
 }
 export interface ChainInfo extends RegistryChain {
   key: string;
@@ -34,6 +40,7 @@ export const TRANSFER_TOPIC: string;
 export type PaidOnChainErrorCode =
   | "BAD_CHAIN" | "BAD_TX" | "BAD_TO" | "BAD_TOKEN" | "BAD_AMOUNT" | "BAD_DECIMALS" | "BAD_FINALITY"
   | "BAD_CONFIRMATIONS" | "BAD_RPC" | "BRIDGED_TOKEN" | "UNSUPPORTED" | "NO_FETCH"
+  | "PROOF_REQUIRED" | "BAD_TX_KEY" | "BAD_TX_PROOF" | "BAD_VIEW_KEY" | "UNSUPPORTED_TX"
   | "RPC_HTTP" | "RPC_ERROR" | "RPC_TIMEOUT" | "RPC_BAD_RESPONSE";
 export class PaidOnChainError extends Error {
   constructor(code: PaidOnChainErrorCode | string, message: string);
@@ -48,9 +55,9 @@ export interface VerifyOptions {
   minAmount: string | number;
   /** Default: the chain's `confirmations`. */
   minConfirmations?: number;
-  /** EVM: block tag. Solana: commitment ("finalized" vs confirmed). Tron: "finalized" = solidified block. */
+  /** EVM: block tag. Solana: commitment ("finalized" vs confirmed). Tron: "finalized" = solidified block. Monero: "latest" only. */
   finality?: Finality;
-  /** "USDC" (default; "native" on Bitcoin), "USDT", "EURC", "DAI", "native", or a contract/mint address. */
+  /** "USDC" (default; "native" on Bitcoin and Monero), "USDT", "EURC", "DAI", "native", or a contract/mint address. */
   token?: string;
   /** Required for token addresses that are not in the registry. */
   decimals?: number;
@@ -64,16 +71,33 @@ export interface VerifyOptions {
   details?: boolean;
   /** With chain "mock" (tests only): the mock chain to use; default the shared one. */
   mock?: MockChain;
+  /**
+   * Monero only. Amounts and recipients are hidden on Monero, so exactly ONE of txKey, txProof or viewKey is required.
+   * txKey: the payer's transaction private key, as their wallet shows it (64 hex characters, or a multiple of 64
+   * when the transaction has additional keys). It opens this one transaction only.
+   */
+  txKey?: string;
+  /** Monero only: an `OutProofV2…` string from the payer's wallet (`get_tx_proof <txid> <address> [message]`). */
+  txProof?: string;
+  /** Monero only: the message the txProof was made with (for example your order id). Default: none. */
+  proofMessage?: string;
+  /**
+   * Monero only: the RECIPIENT's private view key (64 hex characters). It reveals every incoming payment of the
+   * wallet, so use it only in your own process against a node you choose. PaidOnChain's hosted API refuses it.
+   */
+  viewKey?: string;
 }
 
-export type VerifyFailureCode = "NOT_FOUND" | "FAILED_TX" | "PENDING" | "NOT_FINAL" | "NO_TRANSFER" | "UNDERPAID";
+export type VerifyFailureCode = "NOT_FOUND" | "FAILED_TX" | "PENDING" | "NOT_FINAL" | "NO_TRANSFER" | "UNDERPAID"
+  /** Monero: the proof does not match this transaction and address / the transaction sets unlock_time. */
+  | "PROOF_MISMATCH" | "TIME_LOCKED";
 interface VerifyBase {
   tx: string; chain: string;
   /** Token symbol or address that was checked ("native" for the chain's coin). */
   token?: string;
   /** null on Solana once finalized. */
   confirmations?: number | null;
-  /** EVM, Tron and Bitcoin. */
+  /** EVM, Tron, Bitcoin and Monero. */
   blockNumber?: number;
   /** Solana. */
   slot?: number;
@@ -86,9 +110,20 @@ interface VerifyBase {
   blockTime?: string | null;
   /** EVM and Tron: index of the first matching transfer log. */
   logIndex?: number | null;
+  /** Monero: which option opened the payment. */
+  proof?: "tx_key" | "tx_proof" | "view_key";
+  /** Monero: the kind of address that was checked. */
+  addressType?: "standard" | "subaddress" | "integrated";
+  /**
+   * Monero: the outputs that pay `to`. Store each `key`: two transactions can reuse one output key and only one
+   * of them is spendable (the "burning bug"), which a per-transaction check cannot see.
+   */
+  outputs?: Array<{ index: number; key: string; amount: string }>;
 }
 export interface VerifySuccess extends VerifyBase {
-  ok: true; paid: string; overpaid: boolean; from: string | null; senders: string[];
+  ok: true; paid: string; overpaid: boolean;
+  /** Always null on Monero: the sender cannot be known. */
+  from: string | null; senders: string[];
 }
 export interface VerifyFailure extends VerifyBase {
   ok: false; code: VerifyFailureCode; reason: string; paid?: string;
@@ -96,16 +131,20 @@ export interface VerifyFailure extends VerifyBase {
 export type VerifyResult = VerifySuccess | VerifyFailure;
 
 export function verifyPayment(options: VerifyOptions): Promise<VerifyResult>;
-/** EIP-681 (EVM), Solana Pay (Solana) or BIP-21 (Bitcoin). Throws UNSUPPORTED on Tron. */
+/** EIP-681 (EVM), Solana Pay (Solana), BIP-21 (Bitcoin) or a monero: URI (Monero). Throws UNSUPPORTED on Tron. */
 export function paymentURI(options: { chain?: ChainName | (string & {}); to: string; amount?: string | number; token?: string; allowBridged?: boolean }): string;
 export function resolveToken(chain: ChainInfo, token?: string, decimals?: number, allowBridged?: boolean): { symbol: string; address: string | null; decimals: number; kind: TokenKind | "custom"; issuer: string | null };
 export interface ChainSummary {
   key: string; name: string; family: ChainFamily; chainId: number | null; testnet: boolean;
   confirmations: number | null; finality: Finality; finalityNote: string | null;
   native: { symbol: string; decimals: number }; explorer: string;
+  /** null except on Monero, where one of these options must accompany every check. */
+  proof: MoneroProofOption[] | null;
   tokens: Array<{ symbol: string; address: string; decimals: number; kind: TokenKind; issuer?: string; note: string | null }>;
 }
 export function listChains(): ChainSummary[];
+/** Parse and checksum a Monero address; null when invalid for `network` (default "mainnet"). Keys are public keys, hex. */
+export function parseMoneroAddress(address: string, network?: "mainnet" | "stagenet" | "testnet"): { type: "standard" | "subaddress" | "integrated"; network: string; spendKey: string; viewKey: string; paymentId: string | null } | null;
 export function toUnits(amount: string | number, decimals?: number): bigint;
 export function fromUnits(units: bigint | number | string, decimals?: number): string;
 /** Validate a Tron base58check address; returns the 20-byte hex body or null. */
