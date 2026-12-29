@@ -45,12 +45,13 @@ jobs:
             exit 0
           fi
           set +e
-          out="$(npm stage publish --provenance --access public 2>&1)"; code=$?
+          out="$(npm stage publish --provenance --access public --loglevel verbose 2>&1)"; code=$?
           set -e
           echo "$out"
           if [ "$code" -ne 0 ]; then
             # surface npm's own words on the run summary
-            echo "$out" | grep -i "^npm error" | head -8 | while IFS= read -r line; do echo "::error title=npm stage publish failed::$line"; done
+            # (including why the trusted-publisher token exchange was refused, which npm only logs as verbose)
+            echo "$out" | grep -iE "^npm error|^npm verbose oidc" | head -12 | while IFS= read -r line; do echo "::error title=npm stage publish failed::$line"; done
             exit "$code"
           fi
           echo "::notice title=Staged on npm::$spec is staged. It becomes public only after approval under Staged Packages on npmjs.com."
