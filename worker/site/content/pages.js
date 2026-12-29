@@ -572,7 +572,7 @@ Everything below belongs to an **account** (one per API key, kept when you rotat
 
 ## Processors
 
-- **Cloudflare** runs the service and stores the data above, and may keep standard request logs (such as IP address and URL) under [its privacy policy](https://www.cloudflare.com/privacypolicy/). We also use Cloudflare Web Analytics to count visits: a small script sends Cloudflare the page address, the page you came from and loading times, without cookies or anything stored in your browser. It is blocked on the account page, the console, the checkout builder, checkout pages and receipts.
+- **Cloudflare** runs the service and stores the data above, and may keep standard request logs (such as IP address and URL) under [its privacy policy](https://www.cloudflare.com/privacypolicy/). We count visits with Cloudflare Web Analytics, which uses no cookies and stores nothing in your browser.
 - **Coinbase Developer Platform** receives the signed payment (payer address, amount, signature) when you pay for a call with x402, to check and settle it.
 - **Public blockchain RPC providers** (listed per network in the [chain directory](/chains)) receive the transaction hashes and addresses we look up. Pages that check the chain from your browser (checkout pages, the playground, the status page and the chain directory) call them directly, so they also see your IP address.
 
