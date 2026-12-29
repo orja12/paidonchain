@@ -335,7 +335,7 @@ export const CHANGELOG = `
 
 All notable changes to the library (\`paidonchain\` on npm), the hosted API and this site. The API stays backward compatible within \`/v1\`.
 
-## v0.6.0 (not on npm yet)
+## v0.6.0 (2026-12-28, on npm)
 
 - **Monero (XMR):** \`chain: "monero"\` verifies a payment with the payer's transaction key (\`txKey\`) or an \`OutProofV2\` payment proof (\`txProof\`, optionally bound to a message such as your order id), or with your own private view key (\`viewKey\`) when you run the library yourself. Standard addresses, subaddresses and integrated addresses. See [Monero](/docs/monero)
 - The hosted API takes \`tx_key\` or \`tx_proof\` on \`POST /v1/verify\` and refuses \`view_key\` (\`VIEW_KEY_NOT_ACCEPTED\`). Watches, address watching, hosted checkout and meters do not cover Monero and say so (\`UNSUPPORTED\`)
