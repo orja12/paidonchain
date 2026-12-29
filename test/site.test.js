@@ -119,6 +119,12 @@ test("strict CSP: no inline scripts or styles anywhere in the pages", () => {
     assert.ok(!/<style[\s>]/.test(t) && !/\sstyle="/.test(t), p + " has inline styles");
   }
 });
+test("the visitor counter never runs where an API key is entered, also with a trailing slash", async () => {
+  for (const p of ["/account", "/console", "/checkout/builder"]) for (const q of [p, p + "/", p + "//"]) {
+    const { h } = await get(q);
+    assert.ok(!/cloudflareinsights/.test(h.get("content-security-policy") || ""), q);
+  }
+});
 test("static assets: manifest files exist, are hashed, budgets hold, licenses shipped", () => {
   for (const [k, url] of Object.entries(ASSETS)) assert.ok(existsSync(join(PUBLIC, url)), k + " " + url);
   for (const k of ["css", "app", "theme", "home", "playground", "hero"]) assert.match(ASSETS[k], /\.[0-9a-f]{10}\.(js|css)$/, k);

@@ -926,7 +926,7 @@ const APP = {
     // ---- site ----
     if (req.method === "GET" || req.method === "HEAD") {
       const page = siteRoute(path, { TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, API_VERSION, billingOpen: billingConfig(env).open && !!ledgerFor(env, PLATFORM_AID) });
-      if (page) return html(page.html, page.status, req.method === "HEAD", null, page.status === 200 && !NO_COUNTER.has(path));
+      if (page) return html(page.html, page.status, req.method === "HEAD", null, page.status === 200 && !NO_COUNTER.has(path.replace(/\/+$/, "")));
       if ((req.headers.get("accept") || "").includes("text/html")) return html(notFound(path), 404, req.method === "HEAD");
     }
     return err("NOT_FOUND", "Not found. See /docs", 404, rid);
