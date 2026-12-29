@@ -206,7 +206,7 @@ test("facilitator token: rejects a key in the wrong format", async () => {
 
 test("the x402 test page is unlisted, strict, and only asks for the server's own terms", async () => {
   const r = await W.fetch(new Request("https://api.test/x402-test", { headers: { accept: "text/html" } }), mkEnv()), t = await r.text();
-  assert.equal(r.status, 200); assert.match(t, /noindex/); assert.match(r.headers.get("content-security-policy"), /script-src 'self';/);
+  assert.equal(r.status, 200); assert.match(t, /content="noindex, nofollow"/); assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow"); assert.match(r.headers.get("content-security-policy"), /script-src 'self';/);
   const map = await (await W.fetch(new Request("https://api.test/sitemap.xml"), mkEnv())).text(); assert.ok(!map.includes("x402-test"));
   const src = readFileSync(new URL("../site/src/x402test.js", import.meta.url), "utf8");
   for (const [c, chain] of [["base", "base"], ["base-sepolia", "base-sepolia"]]) {
