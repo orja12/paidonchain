@@ -16,7 +16,7 @@ export const ASSETS = {
  "widget": "/assets/widget.a592b0ba14.js",
  "console": "/assets/console.fe9a37aadb.js",
  "account": "/assets/account.6483813010.js",
- "x402test": "/assets/x402test.c38c5228ce.js",
+ "x402test": "/assets/x402test.bbcfed7394.js",
  "icon": "/assets/icon.578210d3e6.svg",
  "og": "/assets/og.jpg"
 };
