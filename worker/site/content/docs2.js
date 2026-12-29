@@ -144,7 +144,7 @@ These values come straight from \`CHAINS\` in [\`src/index.js\`](${GH}/blob/main
 
 | Chain | Primary | Fallbacks (in order) |
 |---|---|---|
-| Base | \`https://mainnet.base.org\` | \`https://base-rpc.publicnode.com\` |
+| Base | \`https://mainnet.base.org\` | \`https://base-rpc.publicnode.com\`, \`https://base.drpc.org\` |
 | Arbitrum One | \`https://arb1.arbitrum.io/rpc\` | \`https://arbitrum-one-rpc.publicnode.com\`, \`https://arbitrum.drpc.org\` |
 
 Public endpoints are rate-limited and offer no uptime guarantee. For production volume, pass your own provider URL(s) with \`rpc\`, as a list for failover. The next URL is tried only when a call errors (timeout, HTTP error, JSON-RPC error, malformed response). A successful answer is never second-guessed by asking another endpoint.

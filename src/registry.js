@@ -19,7 +19,7 @@ export const REGISTRY = {
     tokens: { USDC: circle("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"), USDT: tether("0xdAC17F958D2ee523a2206206994597C13D831ec7"), EURC: circle("0x1aBaEA1f7C830bD89Acc67eC4af516284b1bC33c"),
       DAI: { address: "0x6B175474E89094C44Da98b954EedeAC495271d0F", decimals: 18, kind: "native", issuer: "Sky (MakerDAO)" } } },
   base: { family: "evm", id: 8453, name: "Base", native: { symbol: "ETH", decimals: 18 }, confirmations: 3, finalityNote: "OP Stack L2: safe once posted to Ethereum, finalized with Ethereum.",
-    rpcs: ["https://mainnet.base.org", "https://base-rpc.publicnode.com"], explorer: "https://basescan.org/tx/",
+    rpcs: ["https://mainnet.base.org", "https://base-rpc.publicnode.com", "https://base.drpc.org"], explorer: "https://basescan.org/tx/",
     tokens: { USDC: circle("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"), EURC: circle("0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42"),
       USDbC: bridged("0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA", 6, "Base bridge", "Bridged USDC (legacy)") } },
   arbitrum: { family: "evm", id: 42161, name: "Arbitrum One", native: { symbol: "ETH", decimals: 18 }, confirmations: 3, finalityNote: "Arbitrum rollup: safe once posted to Ethereum, finalized with Ethereum.",
