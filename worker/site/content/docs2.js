@@ -409,6 +409,8 @@ With the hosted API you send the transaction id, your address, the amount you ex
 - **Watches, webhooks and finality re-checks.** They would mean keeping the payer's proof on our servers. Call \`/v1/verify\` again until it stops answering \`PENDING\`.
 - **Hosted checkout pages, meters, the paywall middleware and the playground.**
 
+[Listed on XMRList](https://xmrlist.com), a directory of Monero services.
+
 These answer \`UNSUPPORTED\` rather than failing silently.
 
 ## Nodes
