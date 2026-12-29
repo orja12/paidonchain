@@ -13,6 +13,6 @@ cd .. && npm test  # checks links, assets, CSP, budgets and licenses
 
 - `src/hero.js`: procedural three.js scene (lazy-loaded; the SVG poster in `worker/site/content/art.js` is the fallback)
 - `src/site.css`, `src/app.js`, `src/home.js`, `src/playground.js`, `src/theme.js`
-- `public/assets/og.jpg`: 1200x630 screenshot of the home page hero, rendered in headless Chrome
+- `public/assets/og.jpg`: 1200x630 social image from the home page hero, without version or network count; `node site/og.mjs` renders it (needs Playwright)
 
 Licenses: see `/legal/third-party` and `public/assets/THIRD_PARTY_NOTICES.txt`.
