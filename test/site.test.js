@@ -111,7 +111,8 @@ test("repo hygiene: no private keys, secrets or out-of-scope references", () => 
 test("strict CSP: no inline scripts or styles anywhere in the pages", () => {
   for (const [p, { t, h }] of pages) {
     const csp = h.get("content-security-policy");
-    assert.match(csp, /script-src 'self';/, p); assert.match(csp, /style-src 'self';/, p); assert.match(csp, /frame-ancestors 'none'/, p);
+    const keyPage = ["/account", "/console", "/checkout/builder"].includes(p);
+    assert.match(csp, keyPage ? /script-src 'self';/ : /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/, p); assert.match(csp, /style-src 'self';/, p); assert.match(csp, /frame-ancestors 'none'/, p);
     assert.ok(!/unsafe-inline|unsafe-eval/.test(csp), p + " CSP");
     assert.ok(!/<script(?![^>]*\ssrc=)(?![^>]*type="application\/ld\+json")[^>]*>/.test(t), p + " has an inline <script>");
     for (const m of t.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(m[1]);   // JSON-LD must be valid JSON
