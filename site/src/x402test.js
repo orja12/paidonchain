@@ -6,8 +6,9 @@ const NETS = {
   "eip155:8453": { id: 8453, hex: "0x2105", name: "Base", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", domain: "USD Coin", scan: "https://basescan.org/tx/", rpc: "https://mainnet.base.org", explorer: "https://basescan.org" },
   "eip155:84532": { id: 84532, hex: "0x14a34", name: "Base Sepolia (test network)", usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", domain: "USDC", scan: "https://sepolia.basescan.org/tx/", rpc: "https://sepolia.base.org", explorer: "https://sepolia.basescan.org" },
 };
-// The paid question: a transaction that does not exist, so the answer is always "not found". The payment is what is tested.
-const BODY = JSON.stringify({ chain: "base", tx: "0x" + "ab".repeat(32), to: "0x" + "22".repeat(20), min_amount: "1" });
+// The paid question: a transaction that does not exist, so the answer is always "not found". The payment is what is tested;
+// the question is asked on another network, so a busy public Base node cannot stop it.
+const BODY = JSON.stringify({ chain: "arbitrum", tx: "0x" + "ab".repeat(32), to: "0x" + "22".repeat(20), min_amount: "1" });
 const lc = s => String(s ?? "").toLowerCase();
 const say = (msg, kind = "") => { const n = $("x-note"); n.textContent = msg; n.className = "c-note " + kind; n.hidden = !msg; };
 const post = header => fetch("/v1/verify", { method: "POST", headers: { "content-type": "application/json", ...(header ? { "payment-signature": header } : {}) }, body: BODY });
