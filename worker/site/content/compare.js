@@ -1,4 +1,4 @@
-// Comparison and use-case pages. Facts come from each vendor's own pages (linked), checked 2026-12-14.
+// Comparison and use-case pages. Facts come from each vendor's own pages (linked), checked 2026-12-14 (NOWPayments and MoonPay Commerce rechecked 2026-12-28).
 // Pricing changes often: every page says so and links the source. No claims about anyone's quality.
 const CHECKED = "14 December 2026";
 const ours = {
@@ -25,7 +25,7 @@ export const COMPETITORS = {
   chooseThem: "you mainly accept Bitcoin and Lightning and want a full invoicing server you operate yourself.",
   chooseUs: "you mainly accept stablecoins across EVM chains, Solana and Tron, and want an API call rather than a server to run. They pair well: BTCPay for Lightning, PaidOnChain for stablecoins." },
   nowpayments: { name: "NOWPayments", them: {
-    model: "Hosted multi-coin payment gateway", custody: "Offers custody features alongside direct payouts", pricing: "0.5% service fee for payments without exchange; 1% with exchange (per NOWPayments' help center)",
+    model: "Hosted multi-coin payment gateway", custody: "Offers custody features alongside direct payouts", pricing: "1% service fee for payments without exchange; 1.5% for multi-currency, fixed-rate and fee-paid-by-user payments (per NOWPayments' help center, checked 28 December 2026)",
     chains: "300+ currencies", receipts: "Dashboard and callbacks", selfHost: "No", signup: "Account required",
   }, sources: [["NOWPayments: what are your fees", "https://nowpayments.io/help/about-nowpayments/about/what-are-your-fees"]],
   chooseThem: "you need hundreds of coins, automatic conversion or mass payouts from one hosted dashboard.",
@@ -39,7 +39,7 @@ export const COMPETITORS = {
   "moonpay-commerce": { name: "MoonPay Commerce (formerly Helio)", them: {
     model: "Pay links, checkout widgets, subscriptions", custody: "States it does not custody funds", pricing: "1% (HelioX) or 2% (standard) per transaction (per MoonPay Commerce docs)",
     chains: "Solana, Bitcoin, Ethereum, Base, Polygon and more", receipts: "Dashboard, webhooks, CSV export", selfHost: "No", signup: "Account; KYC/AML program",
-  }, sources: [["MoonPay Commerce fees", "https://docs.hel.io/docs/pricing-fees.md"], ["MoonPay Commerce FAQ", "https://docs.hel.io/docs/faq"]],
+  }, sources: [["MoonPay Commerce fees", "https://dev.commerce.moonpay.com/docs/pricing-fees.md"], ["MoonPay Commerce FAQ", "https://docs.hel.io/docs/faq"]],
   chooseThem: "you want a polished hosted checkout with subscriptions and card payments out of the box.",
   chooseUs: "you want to build your own checkout on a verification API with signed receipts and no percentage fee." },
   "daimo-pay": { name: "Daimo Pay", them: {

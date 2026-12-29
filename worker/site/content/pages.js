@@ -207,6 +207,7 @@ PaidOnChain verifies that an on-chain transaction paid your address at least a g
 | [Checkout link + polling](/docs/checkout-link-and-polling) | any backend + plain JS frontend |
 | [Node / TypeScript backend](/docs/node-typescript-backend) | Node, TypeScript |
 | [Verify USDC payments in Python](/docs/verify-usdc-payment-python) | Python, FastAPI, standard library |
+| [Verify any token by contract address](/docs/verify-erc20-token-payment-by-contract-address) | any backend; ERC-20, SPL and TRC-20 |
 | [Accept USDC in Next.js on Base](/docs/accept-usdc-nextjs-base) | Next.js |
 | [USDC paywall for digital downloads](/docs/cloudflare-workers-usdc-paywall) | Cloudflare Workers + KV |
 | [Telegram bot payments](/docs/telegram-bot-usdc-payments) | Node, Telegram |
