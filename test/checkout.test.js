@@ -108,7 +108,7 @@ test("API: create, public page/data/submit/receipt, billing once, widget, privat
   assert.equal(c.s, 201); const id = c.j.checkout.id;
   assert.equal(c.j.checkout.order_id, "inv-7");
   const page = await call(env, "GET", `/pay/${id}`);
-  assert.equal(page.s, 200); assert.match(page.j, /noindex/); assert.match(page.h.get("content-security-policy"), /script-src 'self'/);
+  assert.equal(page.s, 200); assert.match(page.j, /noindex/); assert.match(page.h.get("content-security-policy"), /script-src 'self';/);
   const data = await call(env, "GET", `/pay/${id}/data`);
   assert.equal(data.j.checkout.title, "Pro plan"); assert.ok(!("order_id" in data.j.checkout) && !("metadata" in data.j.checkout));
   assert.equal(data.j.checkout.options[0].payment_uri.startsWith("ethereum:"), true);

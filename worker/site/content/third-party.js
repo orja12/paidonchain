@@ -2,7 +2,7 @@
 export const THIRD_PARTY = `
 # Third-party notices
 
-The **paidonchain npm package and the API Worker have zero third-party runtime dependencies.** The items below are used only by this website's frontend, and are all self-hosted (no CDN, no tracking).
+The **paidonchain npm package and the API Worker have zero third-party runtime dependencies.** The items below are used only by this website's frontend, and are all self-hosted. The one script loaded from elsewhere is Cloudflare's visitor counter, described in the [privacy policy](/legal/privacy).
 
 | Component | Used for | License |
 |---|---|---|

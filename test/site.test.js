@@ -111,11 +111,18 @@ test("repo hygiene: no private keys, secrets or out-of-scope references", () => 
 test("strict CSP: no inline scripts or styles anywhere in the pages", () => {
   for (const [p, { t, h }] of pages) {
     const csp = h.get("content-security-policy");
-    assert.match(csp, /script-src 'self';/, p); assert.match(csp, /style-src 'self';/, p); assert.match(csp, /frame-ancestors 'none'/, p);
+    const keyPage = ["/account", "/console", "/checkout/builder"].includes(p);
+    assert.match(csp, keyPage ? /script-src 'self';/ : /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/, p); assert.match(csp, /style-src 'self';/, p); assert.match(csp, /frame-ancestors 'none'/, p);
     assert.ok(!/unsafe-inline|unsafe-eval/.test(csp), p + " CSP");
     assert.ok(!/<script(?![^>]*\ssrc=)(?![^>]*type="application\/ld\+json")[^>]*>/.test(t), p + " has an inline <script>");
     for (const m of t.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(m[1]);   // JSON-LD must be valid JSON
     assert.ok(!/<style[\s>]/.test(t) && !/\sstyle="/.test(t), p + " has inline styles");
+  }
+});
+test("the visitor counter never runs where an API key is entered, also with a trailing slash", async () => {
+  for (const p of ["/account", "/console", "/checkout/builder"]) for (const q of [p, p + "/", p + "//"]) {
+    const { h } = await get(q);
+    assert.ok(!/cloudflareinsights/.test(h.get("content-security-policy") || ""), q);
   }
 });
 test("static assets: manifest files exist, are hashed, budgets hold, licenses shipped", () => {
