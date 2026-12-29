@@ -1,6 +1,7 @@
 // Pay per call over x402 v2 (cloud/x402.js + POST /v1/verify without a key), with a mocked facilitator and chain.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import W from "../worker/index.js";
 import { Ledger } from "../cloud/ledger.js";
@@ -201,4 +202,15 @@ test("gate: expired pending rows can be taken over, answers and rows are pruned"
 
 test("facilitator token: rejects a key in the wrong format", async () => {
   await assert.rejects(cdpToken({ keyId: "k", keySecret: btoa("short") }, "POST", "https://api.cdp.coinbase.com/platform/v2/x402/verify"), /Ed25519/);
+});
+
+test("the x402 test page is unlisted, strict, and only asks for the server's own terms", async () => {
+  const r = await W.fetch(new Request("https://api.test/x402-test", { headers: { accept: "text/html" } }), mkEnv()), t = await r.text();
+  assert.equal(r.status, 200); assert.match(t, /content="noindex, nofollow"/); assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow"); assert.match(r.headers.get("content-security-policy"), /script-src 'self';/);
+  const map = await (await W.fetch(new Request("https://api.test/sitemap.xml"), mkEnv())).text(); assert.ok(!map.includes("x402-test"));
+  const src = readFileSync(new URL("../site/src/x402test.js", import.meta.url), "utf8");
+  for (const [c, chain] of [["base", "base"], ["base-sepolia", "base-sepolia"]]) {
+    const q = requirements(x402Config({ ...mk0, X402_NETWORK: chain }, TREASURY));
+    assert.ok(src.includes(`"${q.network}"`) && src.toLowerCase().includes(q.asset.toLowerCase()) && src.includes(`domain: "${q.extra.name}"`) && src.includes(`AMOUNT = "${q.amount}"`), c);
+  }
 });

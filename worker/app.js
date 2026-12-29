@@ -3,6 +3,7 @@
 import { verifyPayment, paymentURI, PaidOnChainError, CHAINS, listChains, NOT_SUPPORTED } from "../src/index.js";
 import { route as siteRoute, notFound, PAGE_PATHS, DOC_PAGES } from "./site/index.js";
 import { layout } from "./site/layout.js";
+import { x402TestBody } from "./site/content/x402test.js";
 import { payPage as payBody, receiptPage as receiptBody } from "./site/content/pay.js";
 import { ASSETS } from "./site/assets.js";
 import { openapi, postman, llmsTxt } from "./openapi.js";
@@ -925,6 +926,11 @@ const APP = {
 
     // ---- site ----
     if (req.method === "GET" || req.method === "HEAD") {
+      if (path === "/x402-test") {   // temporary: remove after the first live payment and the Agent402 listing
+        const r = html(x402TestPage(), 200, req.method === "HEAD", "no-store");
+        r.headers.set("x-robots-tag", "noindex, nofollow");
+        return r;
+      }
       const page = siteRoute(path, { TREASURY, FREE_PER_MONTH, CHECKS_PER_USDC, MIN_PURCHASE_USDC, API_VERSION, billingOpen: billingConfig(env).open && !!ledgerFor(env, PLATFORM_AID) });
       if (page) return html(page.html, page.status, req.method === "HEAD", null, page.status === 200 && !NO_COUNTER.has(path.replace(/\/+$/, "")));
       if ((req.headers.get("accept") || "").includes("text/html")) return html(notFound(path), 404, req.method === "HEAD");
@@ -1014,6 +1020,7 @@ const SECURITY_HEADERS = {
 // Cloudflare adds its visitor counter to HTML pages. It may run only where no API key or payment is handled.
 const NO_COUNTER = new Set(["/account", "/console", "/checkout/builder"]);
 const COUNTER_CSP = SECURITY_HEADERS["content-security-policy"].replace("script-src 'self'", "script-src 'self' https://static.cloudflareinsights.com");
+const x402TestPage = () => layout({ title: "Test payment", desc: "One small x402 test payment.", path: "/x402-test", body: x402TestBody(), noindex: true, bare: true }).replace('content="noindex"', 'content="noindex, nofollow"');
 const payPage = () => layout({ title: "Checkout", desc: "Pay with stablecoins directly to the merchant.", path: "/pay", body: payBody(), noindex: true, bare: true });
 const receiptPage = c => layout({ title: "Receipt", desc: "Payment receipt", path: "/pay", body: receiptBody(c), noindex: true, bare: true });
 
