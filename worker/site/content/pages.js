@@ -38,7 +38,7 @@ const STORY = [
 // → { ok: true, paid: "19", confirmations: 12, … }` },
   { kicker: "03 · Signed receipt", title: "A receipt you can check years later.", body: "Add an <code>order_id</code> and the answer comes back signed with Ed25519, bound to the chain, the transaction, the order and the time. Public keys are published as JWKS with a <code>kid</code> for rotation.", points: ["Signed bytes carry a domain prefix", "Failed checks are signed too, useful in disputes", "Self-hosters bring their own key"],
     tab: "receipt", lang: "json", code: `{
-  "v": 1, "alg": "EdDSA", "kid": "poc-2026-12",
+  "v": 1, "alg": "EdDSA", "kid": "poc-2026-12-v2",
   "payload": {
     "chain": "base", "tx": "0xab…", "to": "0x22…",
     "order_id": "1042", "ok": true, "paid": "19",
