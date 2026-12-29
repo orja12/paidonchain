@@ -1,0 +1,14 @@
+{
+  "about": "Public halves of the receipt keys of https://paidonchain.dev. Never put a private key (a \"d\" value) here. Before a rotation: add the new public key here, list the old one in RECEIPT_PUBLIC_KEYS as retired, check /.well-known/paidonchain-keys.json, and only then replace the signing secret.",
+  "keys": [
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "8lEc22B80s2m9nLaRVp33vJIaYQ3ewOXcxJE8-hMYRs",
+      "kid": "poc-2026-12-v2",
+      "alg": "EdDSA",
+      "use": "sig",
+      "status": "active"
+    }
+  ]
+}

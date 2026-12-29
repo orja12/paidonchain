@@ -359,7 +359,7 @@ GET ${API}/.well-known/paidonchain-keys.json
   "keys": [ { "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "poc-2026-12-v2", "alg": "EdDSA", "use": "sig", "status": "active" } ] }
 \`\`\`
 
-Fetch it once and pin it in your config; you don't need to fetch it on every check. Retired keys stay listed (\`"status": "retired"\`) so old receipts remain verifiable. Self-hosted deployments publish their own keys at the same path.
+Fetch it once and pin it in your config; you don't need to fetch it on every check. Retired keys stay listed (\`"status": "retired"\`) so old receipts remain verifiable. One exception: the first key, \`poc-2026-12\`, was replaced in a routine rotation in December 2026 and is not on the list; to check a receipt signed with it, use the copy of the public key you saved. Self-hosted deployments publish their own keys at the same path.
 
 > [!NOTE]
 > Hosted signing is live. The active key id is \`poc-2026-12-v2\`, and \`GET /v1/health\` shows \`"receipts": { "enabled": true, "kid": "poc-2026-12-v2" }\`. A self-hosted deployment without a key returns \`"receipt": null, "receipt_error": "SIGNING_DISABLED"\`.
