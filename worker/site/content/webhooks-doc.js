@@ -72,7 +72,7 @@ Every event has the same envelope; \`data.result\` is the [verification result](
   "data": {
     "watch_id": "wat_…", "chain": "base", "tx": "0x…", "to": "0x…", "token": "USDC", "min_amount": "19", "order_id": "1042",
     "result": { "ok": true, "paid": "19", "confirmations": 4, "…": "…" },
-    "receipt": { "v": 1, "alg": "EdDSA", "kid": "poc-2026-12", "payload": { "…": "…" }, "sig": "…" },
+    "receipt": { "v": 1, "alg": "EdDSA", "kid": "poc-2026-12-v2", "payload": { "…": "…" }, "sig": "…" },
     "claim": { "status": "new", "claimed_at": "2026-12-15T10:00:00.000Z" }
   }
 }

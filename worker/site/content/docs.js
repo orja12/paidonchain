@@ -139,10 +139,10 @@ When \`ok\` is \`false\`, \`code\` and \`reason\` explain why:
   "ok": true, "paid": "19", "…": "…",
   "order_id": "1042",
   "receipt": {
-    "v": 1, "alg": "EdDSA", "kid": "poc-2026-12",
+    "v": 1, "alg": "EdDSA", "kid": "poc-2026-12-v2",
     "payload": { "iss": "…", "chain": "base", "tx": "0xab…", "to": "0x22…", "min_amount": "19", "order_id": "1042",
                  "ok": true, "code": null, "paid": "19", "confirmations": 12, "block_number": 23000000,
-                 "checked_at": "2026-12-14T21:00:00.000Z", "kid": "poc-2026-12", "v": 1 },
+                 "checked_at": "2026-12-14T21:00:00.000Z", "kid": "poc-2026-12-v2", "v": 1 },
     "sig": "base64url…"
   }
 }
@@ -296,7 +296,7 @@ Receipts issued by the hosted API are version 2. Each one also carries \`seq\` a
 {
   "v": 2,
   "alg": "EdDSA",
-  "kid": "poc-2026-12",
+  "kid": "poc-2026-12-v2",
   "payload": {
     "iss": "https://paidonchain.dev",
     "account": "a1b2c3d4e5f6",
@@ -324,7 +324,7 @@ Receipts issued by the hosted API are version 2. Each one also carries \`seq\` a
     "finality": "confirmed",
     "request_digest": null,
     "checked_at": "2026-12-14T21:00:00.000Z",
-    "kid": "poc-2026-12",
+    "kid": "poc-2026-12-v2",
     "v": 2
   },
   "sig": "base64url Ed25519 signature"
@@ -356,13 +356,13 @@ GET ${API}/.well-known/paidonchain-keys.json
 
 \`\`\`json
 { "issuer": "${API}",
-  "keys": [ { "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "poc-2026-12", "alg": "EdDSA", "use": "sig", "status": "active" } ] }
+  "keys": [ { "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "poc-2026-12-v2", "alg": "EdDSA", "use": "sig", "status": "active" } ] }
 \`\`\`
 
 Fetch it once and pin it in your config; you don't need to fetch it on every check. Retired keys stay listed (\`"status": "retired"\`) so old receipts remain verifiable. Self-hosted deployments publish their own keys at the same path.
 
 > [!NOTE]
-> Hosted signing is live. The active key id is \`poc-2026-12\`, and \`GET /v1/health\` shows \`"receipts": { "enabled": true, "kid": "poc-2026-12" }\`. A self-hosted deployment without a key returns \`"receipt": null, "receipt_error": "SIGNING_DISABLED"\`.
+> Hosted signing is live. The active key id is \`poc-2026-12-v2\`, and \`GET /v1/health\` shows \`"receipts": { "enabled": true, "kid": "poc-2026-12-v2" }\`. A self-hosted deployment without a key returns \`"receipt": null, "receipt_error": "SIGNING_DISABLED"\`.
 
 ## Verify a receipt (library)
 
